@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, CircleCheck } from "lucide-react";
+import { useStoreFeatures } from "../../hooks/usePublicStoreSettings";
+import FeatureUnavailable from "../shared/FeatureUnavailable";
 
 const hairPreferenceOptions = [
   "Full Lace Wig",
@@ -22,7 +24,7 @@ const inputClass =
   "min-w-0 flex-1 bg-transparent text-[14px] text-black placeholder:text-[#9fa5b2] focus:outline-none";
 const labelClass = "text-[14px] font-medium text-[#575f71]";
 
-function RequestForm() {
+function RequestFormFields() {
   const [budget, setBudget] = useState(null);
   const [fileName, setFileName] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -191,6 +193,20 @@ function RequestForm() {
       </button>
     </form>
   );
+}
+
+// Settings -> Storefront -> "Custom wig requests" off: the form is withdrawn.
+function RequestForm() {
+  const { customWigRequests } = useStoreFeatures();
+  if (!customWigRequests) {
+    return (
+      <FeatureUnavailable
+        title="Custom wig requests are paused"
+        message="We aren't taking new custom wig requests right now. Please check back soon."
+      />
+    );
+  }
+  return <RequestFormFields />;
 }
 
 export default RequestForm;

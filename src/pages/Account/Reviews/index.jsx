@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext.js";
 import { useStickyNavHeight } from "../../../context/NavbarHeightContext";
 import { listMyReviews } from "../../../api/reviews";
+import { useStoreFeatures } from "../../../hooks/usePublicStoreSettings";
 import Pager from "../../../components/account/Pager";
 import ItemImage from "../Orders/ItemImage";
 
@@ -89,6 +90,8 @@ function ProductName({ item }) {
 }
 
 function AwaitingCard({ item }) {
+  // Settings -> Storefront -> "Product reviews" off: nothing to send them to.
+  const { productReviews } = useStoreFeatures();
   return (
     <Card
       item={item}
@@ -101,7 +104,11 @@ function AwaitingCard({ item }) {
         </>
       }
       action={
-        item.product_slug ? (
+        !productReviews ? (
+          <p className="text-[13px] font-medium text-[#9fa5b2] @xl:max-w-[207px] @xl:text-right">
+            Reviews are paused right now.
+          </p>
+        ) : item.product_slug ? (
           <Link to={`/products/${item.product_slug}#reviews`} className={solidButton}>
             LEAVE REVIEW
           </Link>

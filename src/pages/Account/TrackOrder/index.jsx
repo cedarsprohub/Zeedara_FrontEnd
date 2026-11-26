@@ -8,6 +8,7 @@ import { ORDER_STATUS_LABEL, statusTone } from "../../../utils/orderStatus";
 import NavIcon from "../NavIcon";
 import ItemImage from "../Orders/ItemImage";
 import { productHref, reviewHref, useBuyAgain } from "../Orders/orderActions";
+import ReturnDialog from "./ReturnDialog";
 
 const STEPS = [
   "Order Confirmed",
@@ -67,7 +68,7 @@ function describe(order) {
         ? `Delivered on ${formatOrderDate(order.delivered_at)}.`
         : paidLine,
       itemAction: "review",
-      actions: ["review", "buyAgain"],
+      actions: ["review", "buyAgain", "requestReturn"],
     };
   }
 
@@ -319,7 +320,11 @@ function OrderDetail() {
     orderNumber: null,
     order: null,
     error: null,
+    fetchedAt: 0,
   });
+  const [reloadKey, setReloadKey] = useState(0);
+  const [isReturning, setIsReturning] = useState(false);
+  const [returnNotice, setReturnNotice] = useState("");
 
   const isLoading = loaded.orderNumber !== orderNumber;
   const { order, error } = isLoading ? { order: null, error: null } : loaded;
@@ -329,16 +334,18 @@ function OrderDetail() {
     getOrder(orderNumber, { accessToken })
       .then(
         (data) =>
-          active && setLoaded({ orderNumber, order: data, error: null }),
+          active &&
+          setLoaded({ orderNumber, order: data, error: null, fetchedAt: Date.now() }),
       )
       .catch(
         (err) =>
-          active && setLoaded({ orderNumber, order: null, error: err.message }),
+          active &&
+          setLoaded({ orderNumber, order: null, error: err.message, fetchedAt: Date.now() }),
       );
     return () => {
       active = false;
     };
-  }, [orderNumber, accessToken]);
+  }, [orderNumber, accessToken, reloadKey]);
 
   // Desktop only — on mobile the account layout's Back (up to Orders) shows.
   const back = (
@@ -392,6 +399,9 @@ function OrderDetail() {
   }
 
   const config = describe(order);
+  const deadlineMs = order.return_deadline ? new Date(order.return_deadline).getTime() : 0;
+  const canReturn = deadlineMs > loaded.fetchedAt && order.items.some((item) => item.id);
+  const returnDeadlineLabel = deadlineMs ? formatOrderDate(order.return_deadline) : "";
   const reached = STEP_INDEX[order.status] ?? 0;
   const reviewable = order.items.filter((item) => reviewHref(item));
   const support = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
@@ -420,6 +430,15 @@ function OrderDetail() {
                 ?.scrollIntoView({ behavior: "smooth", block: "start" }),
           }),
     },
+    // Only while the server says the return window is open.
+    requestReturn: canReturn && {
+      label: "REQUEST A RETURN",
+      tone: "soft",
+      onClick: () => {
+        setReturnNotice("");
+        setIsReturning(true);
+      },
+    },
     buyAgain: buyAgain.canBuyAgain(order.items) && {
       label:
         buyAgain.pendingKey === "order"
@@ -433,6 +452,7 @@ function OrderDetail() {
     },
   };
   const actions = config.actions.map((key) => ACTIONS[key]).filter(Boolean);
+  const returnDeadline = returnDeadlineLabel;
 
   const paymentRows = [
     { label: "Items subtotal", value: formatAmount(order.subtotal_ngn) },
@@ -498,6 +518,11 @@ function OrderDetail() {
                 </div>
               )}
             </div>
+            {returnNotice && (
+              <p role="status" className="text-[14px] font-medium text-[#206f16]">
+                {returnNotice}
+              </p>
+            )}
             {buyAgain.error && (
               <p
                 role="alert"
@@ -589,6 +614,21 @@ function OrderDetail() {
           </div>
         </div>
       </div>
+      {isReturning && (
+        <ReturnDialog
+          order={order}
+          deadline={returnDeadline}
+          accessToken={accessToken}
+          onClose={() => setIsReturning(false)}
+          onDone={() => {
+            setIsReturning(false);
+            setReturnNotice(
+              "Return requested. We'll review it and email you with the next steps.",
+            );
+            setReloadKey((key) => key + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

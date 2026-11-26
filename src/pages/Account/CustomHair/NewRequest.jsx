@@ -16,6 +16,8 @@ import {
   labelCls,
 } from "../../../components/account/formStyles";
 import NavIcon from "../NavIcon";
+import { useStoreFeatures } from "../../../hooks/usePublicStoreSettings";
+import FeatureUnavailable from "../../../components/shared/FeatureUnavailable";
 import { BUDGETS, HAIR_PREFERENCES, LIST_ROUTE } from "./options";
 
 const headingCls = "text-[16px] font-bold leading-[1.4] text-black";
@@ -32,7 +34,7 @@ function validate(form, photoError) {
   return errors;
 }
 
-function NewRequest() {
+function NewRequestForm() {
   const navigate = useNavigate();
   const { user, accessToken } = useAuth();
   const ids = useId();
@@ -282,6 +284,24 @@ function NewRequest() {
       </form>
     </div>
   );
+}
+
+// Settings -> Storefront -> "Custom wig requests" off: no form to fill in.
+function NewRequest() {
+  const { customWigRequests } = useStoreFeatures();
+  if (!customWigRequests) {
+    return (
+      <div className="lg:p-8">
+        <FeatureUnavailable
+          title="Custom hair requests are paused"
+          message="We aren't taking new custom hair requests right now. Your existing requests and quotes are still available."
+          backTo={LIST_ROUTE}
+          backLabel="Back to my requests"
+        />
+      </div>
+    );
+  }
+  return <NewRequestForm />;
 }
 
 export default NewRequest;

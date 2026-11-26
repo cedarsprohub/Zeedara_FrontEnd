@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../context/AuthContext.js";
+import { useStoreFeatures } from "../../../hooks/usePublicStoreSettings";
 import {
   checkoutConsultation,
   listMyConsultations,
@@ -226,6 +227,14 @@ function ConsultationCard({ consultation, onPay, paying, payError }) {
               </h3>
             </div>
 
+            {consultation.service_name && (
+              <p className="text-[14px] font-semibold leading-[1.4] text-black">
+                {consultation.service_name}
+                {consultation.duration_minutes
+                  ? ` · ${consultation.duration_minutes} min`
+                  : ""}
+              </p>
+            )}
             <p className="text-[14px] font-medium leading-[1.4] text-[#48505e]">
               Skin type: {labelFor(SKIN_TYPES, consultation.skin_type)}
             </p>
@@ -340,6 +349,8 @@ function SkeletonCard() {
 }
 
 function Skincare() {
+  // Settings -> Storefront -> "Skincare bookings" off: no new bookings.
+  const { skincareBookings } = useStoreFeatures();
   const { accessToken } = useAuth();
   const [activeTab, setActiveTab] = useState("active");
   // Tagged with the token it was loaded for, so "loading" is derived and an
@@ -420,10 +431,12 @@ function Skincare() {
             recommendations from Zeedara.
           </p>
         </div>
-        <Link to={NEW_ROUTE} className={`${primaryButton} w-full md:w-auto`}>
-          <Glyph name="plus" />
-          START NEW CONSULTATION
-        </Link>
+        {skincareBookings && (
+          <Link to={NEW_ROUTE} className={`${primaryButton} w-full md:w-auto`}>
+            <Glyph name="plus" />
+            START NEW CONSULTATION
+          </Link>
+        )}
       </div>
 
       {/* Tabs */}
@@ -489,7 +502,7 @@ function Skincare() {
         )}
       </div>
 
-      {activeTab === "active" && !isLoading && (
+      {activeTab === "active" && !isLoading && skincareBookings && (
         <Link to={NEW_ROUTE} className={`${primaryButton} w-full px-4 sm:w-fit`}>
           START NEW CONSULTATION
         </Link>

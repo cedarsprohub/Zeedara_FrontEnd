@@ -1,5 +1,7 @@
 import { useId, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { formatAmount } from "../../../utils/formatCurrency";
+import { durationLabel, useSkincareServices } from "./useSkincareServices";
 import { useAuth } from "../../../context/AuthContext.js";
 import {
   checkoutConsultation,
@@ -20,6 +22,8 @@ import {
   labelCls,
 } from "../../../components/account/formStyles";
 import NavIcon from "../NavIcon";
+import { useStoreFeatures } from "../../../hooks/usePublicStoreSettings";
+import FeatureUnavailable from "../../../components/shared/FeatureUnavailable";
 import {
   AVAILABILITY,
   CONCERNS,
@@ -31,8 +35,10 @@ import {
 const headingCls =
   "font-['Anton'] text-[24px] leading-[1.4] text-black sm:text-[30px]";
 
-function validate(form, photoError) {
+function validate(form, photoError, services) {
   const errors = {};
+  if (services.length > 0 && !services.some((service) => service.id === form.serviceId))
+    errors.serviceId = "Choose a service.";
   if (!form.fullName.trim()) errors.fullName = "Enter your full name.";
   if (form.phone.replace(/\D/g, "").length < 7)
     errors.phone = "Enter a WhatsApp number we can reach you on.";
@@ -46,12 +52,16 @@ function validate(form, photoError) {
   return errors;
 }
 
-function NewConsultation() {
+function NewConsultationForm() {
   const navigate = useNavigate();
   const { user, accessToken } = useAuth();
   const ids = useId();
+  const [searchParams] = useSearchParams();
+  const services = useSkincareServices();
 
   const [form, setForm] = useState(() => ({
+    // ?service=<id> from the public Skincare page preselects a service.
+    serviceId: searchParams.get("service") ?? "",
     fullName: [user?.first_name, user?.last_name].filter(Boolean).join(" "),
     phone: user?.phone_number ?? "",
     skinType: "",
@@ -91,7 +101,7 @@ function NewConsultation() {
     event.preventDefault();
     if (step) return;
 
-    const found = validate(form, photoError);
+    const found = validate(form, photoError, services.items);
     setErrors(found);
     if (Object.keys(found).length > 0) {
       // Take the customer to the first problem rather than leaving them to
@@ -118,6 +128,7 @@ function NewConsultation() {
             concerns: form.concerns,
             availability: form.availability,
             description: form.description.trim(),
+            serviceId: form.serviceId || undefined,
           },
           accessToken,
         );
@@ -155,6 +166,15 @@ function NewConsultation() {
   const describedBy = (key) =>
     errors[key] ? `${ids}-${key}-error` : undefined;
 
+  // The price shown is the chosen service's; the server charges the same
+  // amount (it never takes a fee from the browser).
+  const chosen = services.items.find((service) => service.id === form.serviceId);
+  // With a single service there's nothing to choose; a stale ?service= link
+  // falls back to asking.
+  if (!chosen && services.items.length === 1 && form.serviceId !== services.items[0].id) {
+    setForm((prev) => ({ ...prev, serviceId: services.items[0].id }));
+  }
+
   return (
     <div className="flex flex-col gap-6 lg:px-8 lg:py-5">
       {/* Desktop back — on mobile the account layout's own Back is shown. */}
@@ -175,6 +195,61 @@ function NewConsultation() {
         <h1 className="text-[20px] font-semibold leading-[1.4] text-black lg:text-[24px]">
           Skincare Consultation
         </h1>
+
+        {/* Service */}
+        {(services.isLoading || services.error || services.items.length > 0) && (
+          <fieldset className="flex flex-col gap-4">
+            <legend className={`${headingCls} mb-4`}>Choose a Service</legend>
+            {services.isLoading ? (
+              <p className={labelCls}>Loading services…</p>
+            ) : services.error ? (
+              <p role="alert" className="text-[14px] font-medium text-[#cf251f]">
+                {services.error} Refresh the page to try again.
+              </p>
+            ) : (
+              <div
+                role="radiogroup"
+                aria-label="Service"
+                aria-invalid={Boolean(errors.serviceId)}
+                aria-describedby={describedBy("serviceId")}
+                tabIndex={errors.serviceId ? -1 : undefined}
+                className="grid grid-cols-1 gap-3 @xl:grid-cols-2"
+              >
+                {services.items.map((service) => {
+                  const selected = form.serviceId === service.id;
+                  return (
+                    <button
+                      key={service.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => set("serviceId")(service.id)}
+                      className={`flex cursor-pointer flex-col gap-1 border px-4 py-3 text-left transition-colors ${
+                        selected
+                          ? "border-(--primary-color) bg-[#faf4eb]"
+                          : "border-[#dadde2] bg-white hover:border-[#9fa5b2]"
+                      }`}
+                    >
+                      <span className="flex items-start justify-between gap-3">
+                        <span className="text-[14px] font-semibold leading-[1.4] text-black">
+                          {service.name}
+                        </span>
+                        <span className="shrink-0 text-[14px] font-bold leading-[1.4] text-(--primary-color)">
+                          {formatAmount(service.price_ngn)}
+                        </span>
+                      </span>
+                      <span className="text-[12px] font-medium leading-[1.4] text-[#575f71]">
+                        {durationLabel(service.duration_minutes)}
+                        {service.description ? ` · ${service.description}` : ""}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <FieldError id={`${ids}-serviceId-error`}>{errors.serviceId}</FieldError>
+          </fieldset>
+        )}
 
         {/* Contact details | skin type — side by side once the form has room. */}
         <div className="flex flex-col gap-9 @2xl:flex-row @2xl:gap-7">
@@ -350,14 +425,35 @@ function NewConsultation() {
 
         <button
           type="submit"
-          disabled={Boolean(step)}
+          disabled={Boolean(step) || services.isLoading}
           className="w-full cursor-pointer bg-(--primary-color) px-6 py-4 text-[16px] font-bold leading-[1.4] text-white transition-colors hover:bg-[#a06e1c] disabled:cursor-wait disabled:opacity-70"
         >
-          {busyLabel ?? "PROCEED TO PAYMENT"}
+          {busyLabel ??
+            (chosen
+              ? `PROCEED TO PAYMENT · ${formatAmount(chosen.price_ngn)}`
+              : "PROCEED TO PAYMENT")}
         </button>
       </form>
     </div>
   );
+}
+
+// Settings -> Storefront -> "Skincare bookings" off: no booking form.
+function NewConsultation() {
+  const { skincareBookings } = useStoreFeatures();
+  if (!skincareBookings) {
+    return (
+      <div className="lg:px-8 lg:py-5">
+        <FeatureUnavailable
+          title="Consultation bookings are paused"
+          message="We aren't taking new skincare consultation bookings right now. Your existing consultations are still available."
+          backTo={LIST_ROUTE}
+          backLabel="Back to my consultations"
+        />
+      </div>
+    );
+  }
+  return <NewConsultationForm />;
 }
 
 export default NewConsultation;

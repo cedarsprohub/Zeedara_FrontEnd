@@ -28,6 +28,7 @@ export const HAS_QUOTE = new Set([
   "quoted",
   "payment_pending",
   "confirmed",
+  "ready",
   "completed",
 ]);
 

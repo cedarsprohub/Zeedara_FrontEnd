@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../context/AuthContext.js";
+import { useStoreFeatures } from "../../../hooks/usePublicStoreSettings";
 import { checkoutRequest, listMyRequests } from "../../../api/customWig";
 import { formatAmount } from "../../../utils/formatCurrency";
 import MaskIcon from "../../../components/ui/MaskIcon";
@@ -54,6 +55,11 @@ function statusCopy(request) {
       return {
         title: `QUOTE RECEIVED ${formatAmount(request.quote_amount_ngn)}`,
         body: "Payment received — we're making your wig and will keep you updated on WhatsApp.",
+      };
+    case "ready":
+      return {
+        title: `QUOTE RECEIVED ${formatAmount(request.quote_amount_ngn)}`,
+        body: "Your custom wig is ready. We'll message you on WhatsApp to arrange collection or delivery.",
       };
     case "completed":
       return {
@@ -222,6 +228,8 @@ function RequestStatus({ request, onPay, paying, payError }) {
 }
 
 function CustomHair() {
+  // Settings -> Storefront -> "Custom wig requests" off: no new requests.
+  const { customWigRequests } = useStoreFeatures();
   const { accessToken } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -295,12 +303,14 @@ function CustomHair() {
               View your submitted requests, quotes, and updates.
             </p>
           </div>
-          <Link
-            to={NEW_ROUTE}
-            className="flex h-10 w-full shrink-0 items-center justify-center bg-(--primary-color) px-4 text-[14px] font-semibold leading-[1.4] tracking-[0.28px] text-white transition-colors hover:bg-[#a06e1c] @2xl:w-[231px]"
-          >
-            NEW REQUEST
-          </Link>
+          {customWigRequests && (
+            <Link
+              to={NEW_ROUTE}
+              className="flex h-10 w-full shrink-0 items-center justify-center bg-(--primary-color) px-4 text-[14px] font-semibold leading-[1.4] tracking-[0.28px] text-white transition-colors hover:bg-[#a06e1c] @2xl:w-[231px]"
+            >
+              NEW REQUEST
+            </Link>
+          )}
         </div>
 
         {justSubmitted && (
@@ -321,7 +331,7 @@ function CustomHair() {
                   <div className="skeleton h-[104px] w-full @lg:h-[120px]" />
                 </div>
               ) : (
-                <StatCard key={stat.key} {...stat} value={counts[stat.key] ?? 0} />
+                <StatCard key={stat.key} label={stat.label} tint={stat.tint} value={counts[stat.key] ?? 0} />
               ),
             )}
           </div>

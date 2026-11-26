@@ -10,7 +10,14 @@ import { formatAmount } from "../../../../utils/formatCurrency";
  * is recalculated by the server from the `coupon_code` sent to `/checkout`, so
  * the number shown here never feeds a total.
  */
-function CouponEntry({ code, onCodeChange, orderAmount, disabled = false }) {
+function CouponEntry({
+  code,
+  onCodeChange,
+  orderAmount,
+  deliveryState,
+  shippingRateId,
+  disabled = false,
+}) {
   const inputId = useId();
   const [draft, setDraft] = useState(code ?? "");
   const [busy, setBusy] = useState(false);
@@ -33,6 +40,8 @@ function CouponEntry({ code, onCodeChange, orderAmount, disabled = false }) {
       const response = await validateCoupon({
         code: trimmed,
         orderAmount,
+        deliveryState,
+        shippingRateId,
       });
       setResult(response);
       // Only carry a code forward that the server recognised.

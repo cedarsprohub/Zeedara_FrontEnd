@@ -27,6 +27,7 @@ const CustomWig = lazy(() => import("../pages/CustomWig"));
 // const Consultation = lazy(() => import("../pages/Consultation"));
 const Skincare = lazy(() => import("../pages/Skincare"));
 const NotFound = lazy(() => import("../pages/NotFound"));
+const LegalPage = lazy(() => import("../pages/Legal"));
 
 const AccountLayout = lazy(() => import("../pages/Account/AccountLayout"));
 const AccountOverview = lazy(() => import("../pages/Account/Overview"));
@@ -73,6 +74,8 @@ const GoogleComplete = lazy(() => import("../pages/Auth/GoogleComplete"));
 // dashboard — they'd only pull this chunk by visiting /admin themselves.
 const AdminLogin = lazy(() => import("../pages/Admin/Login"));
 const AdminVerifyOtp = lazy(() => import("../pages/Admin/VerifyOtp"));
+const AdminAcceptInvite = lazy(() => import("../pages/Admin/AcceptInvite"));
+const AdminChangePassword = lazy(() => import("../pages/Admin/ChangePassword"));
 const AdminLayout = lazy(() => import("../layout/AdminLayout"));
 const AdminDashboard = lazy(() => import("../pages/Admin/Dashboard"));
 const AdminProducts = lazy(() => import("../pages/Admin/Products"));
@@ -83,6 +86,17 @@ const AdminCustomerDetail = lazy(() => import("../pages/Admin/Customers/detail/C
 const AdminCategories = lazy(() => import("../pages/Admin/Categories"));
 const AdminStaffRoles = lazy(() => import("../pages/Admin/StaffRoles"));
 const AdminInviteUser = lazy(() => import("../pages/Admin/StaffRoles/InviteUser"));
+const AdminPayments = lazy(() => import("../pages/Admin/Payments"));
+const AdminCoupons = lazy(() => import("../pages/Admin/Coupons"));
+const AdminReturns = lazy(() => import("../pages/Admin/Returns"));
+const AdminCustomHair = lazy(() => import("../pages/Admin/CustomHair"));
+const AdminSkincare = lazy(() => import("../pages/Admin/Skincare"));
+const AdminSettings = lazy(() => import("../pages/Admin/Settings"));
+const AdminShipping = lazy(() => import("../pages/Admin/Shipping"));
+const AdminReviews = lazy(() => import("../pages/Admin/Reviews"));
+const AdminSupport = lazy(() => import("../pages/Admin/Support"));
+const AdminNotifications = lazy(() => import("../pages/Admin/Notifications"));
+const AdminAccountSettings = lazy(() => import("../pages/Admin/AccountSettings"));
 
 function AppRoutes() {
   return (
@@ -102,8 +116,14 @@ function AppRoutes() {
             <Route path="/products/:slug" element={<ProductDetail />} />
             <Route path="/cart" element={<Cart />} />
             {/* Paystack returns here; the page verifies the reference
-                server-side before anything is treated as paid. */}
-            <Route path="/payment/callback" element={<PaymentCallback />} />
+                server-side before anything is treated as paid. Verification
+                is for the signed-in owner, so it needs a session like
+                checkout does. The backend's PAYMENT_CALLBACK_URL points at
+                /checkout/callback; same page. */}
+            <Route element={<RequireAuth />}>
+              <Route path="/payment/callback" element={<PaymentCallback />} />
+              <Route path="/checkout/callback" element={<PaymentCallback />} />
+            </Route>
             <Route path="/custom-wig" element={<CustomWig />} />
             {/* <Route path="/consultation" element={<Consultation />} /> */}
             {/* Two paths, one page. `/skincare-clinic` is what the nav links to
@@ -111,6 +131,10 @@ function AppRoutes() {
                 than competing as duplicates. */}
             <Route path="/skincare" element={<Skincare />} />
             <Route path="/skincare-clinic" element={<Skincare />} />
+            {/* Store-written legal pages (Admin › Settings › Legal). */}
+            <Route path="/terms" element={<LegalPage document="terms" />} />
+            <Route path="/privacy" element={<LegalPage document="privacy" />} />
+            <Route path="/cookies" element={<LegalPage document="cookies" />} />
 
             {/* The navbar has always linked here; without a route the catch-all
                 below sent it to the home page, which reads to a crawler as a
@@ -239,10 +263,15 @@ function AppRoutes() {
           >
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin/verify-otp" element={<AdminVerifyOtp />} />
+            <Route path="/admin/accept-invite" element={<AdminAcceptInvite />} />
             {/* Everything behind the layout needs a confirmed admin session.
                 The two sign-in screens sit outside the guard, or it would
                 bounce you away from the page you sign in on. */}
             <Route element={<RequireAdminAuth />}>
+              {/* Staff still on a password someone else chose land here first
+                  (the guard routes them); it sits outside the layout so
+                  nothing else on the console loads until it's done. */}
+              <Route path="/admin/change-password" element={<AdminChangePassword />} />
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<AdminDashboard />} />
                 <Route path="products" element={<AdminProducts />} />
@@ -256,6 +285,19 @@ function AppRoutes() {
                 <Route path="categories" element={<AdminCategories />} />
                 <Route path="staff-roles" element={<AdminStaffRoles />} />
                 <Route path="staff-roles/invite" element={<AdminInviteUser />} />
+                {/* Splat routes: each of these pages owns its own sub-URLs
+                    (detail panels, tabs) with descendant <Routes>. */}
+                <Route path="payments/*" element={<AdminPayments />} />
+                <Route path="coupons/*" element={<AdminCoupons />} />
+                <Route path="returns/*" element={<AdminReturns />} />
+                <Route path="custom-hair/*" element={<AdminCustomHair />} />
+                <Route path="skincare-clinic/*" element={<AdminSkincare />} />
+                <Route path="settings/*" element={<AdminSettings />} />
+                <Route path="shipping/*" element={<AdminShipping />} />
+                <Route path="reviews/*" element={<AdminReviews />} />
+                <Route path="support/*" element={<AdminSupport />} />
+                <Route path="notifications/*" element={<AdminNotifications />} />
+                <Route path="account-settings/*" element={<AdminAccountSettings />} />
               </Route>
             </Route>
           </Route>

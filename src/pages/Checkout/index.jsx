@@ -8,11 +8,10 @@ import { useCart } from "../../context/CartContext.js";
 import { listAddresses } from "../../api/addresses";
 import { checkout, getOrder } from "../../api/orders";
 import { initializePayment } from "../../api/payments";
-import { formatAmount, formatCurrency } from "../../utils/formatCurrency";
-import {
-  DELIVERY_METHODS,
-  NIGERIAN_STATES,
-} from "../../utils/deliveryOptions";
+import { getShippingOptions } from "../../api/store";
+import { usePublicStoreSettings } from "../../hooks/usePublicStoreSettings";
+import { formatAmount, formatCurrency, toAmount } from "../../utils/formatCurrency";
+import { NIGERIAN_STATES } from "../../utils/deliveryOptions";
 import { isPaidStatus, ORDER_STATUS_LABEL } from "../../utils/orderStatus";
 import { savePendingPayment } from "../../utils/pendingPayment";
 
@@ -133,6 +132,23 @@ function Checkout() {
   const [abandonedOrder, setAbandonedOrder] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // Settings -> Checkout / Tax. Until they load the strictest defaults apply
+  // (phone required, notes shown); the server enforces the real rules anyway.
+  const { settings: storeSettings } = usePublicStoreSettings();
+  const rules = storeSettings?.checkout ?? {};
+  const requirePhone = rules.require_phone !== false;
+  const showNotes = rules.order_notes !== false;
+  const requireTerms = rules.require_terms === true;
+  const minimumOrder = toAmount(rules.minimum_order_ngn ?? 0);
+  const belowMinimum = minimumOrder > 0 && subtotal < minimumOrder;
+  const taxRules = storeSettings?.tax;
+  const taxRate = taxRules?.enabled ? toAmount(taxRules.rate) : 0;
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+
+  // Delivery options for the chosen state, priced by the server for this
+  // subtotal. Tagged with the request they answer so a stale response can't
+  // stand in for the current state.
+  const [shipping, setShipping] = useState({ key: "", data: null, error: null });
 
   const isOrderCurrent = loadedOrder.orderNumber === orderNumber;
   const order = isOrderCurrent ? loadedOrder.order : null;
@@ -197,7 +213,7 @@ function Checkout() {
     deliveryAddress: selectedAddress?.delivery_address ?? "",
     deliveryCity: selectedAddress?.city ?? "",
     deliveryState: selectedAddress?.state ?? "",
-    deliveryMethod: DELIVERY_METHODS[0],
+    shippingRateId: "",
     customerNote: "",
   };
 
@@ -215,11 +231,52 @@ function Checkout() {
     });
   };
 
+  const deliveryState = form.deliveryState.trim();
+  const shippingKey = deliveryState ? `${deliveryState}|${subtotal}` : "";
+
+  useEffect(() => {
+    if (!shippingKey) return undefined;
+    let active = true;
+    const [state, amount] = shippingKey.split("|");
+    getShippingOptions({ state, subtotal: amount })
+      .then((data) => active && setShipping({ key: shippingKey, data, error: null }))
+      .catch(
+        (err) =>
+          active && setShipping({ key: shippingKey, data: null, error: err.message }),
+      );
+    return () => {
+      active = false;
+    };
+  }, [shippingKey]);
+
+  const shippingCurrent = Boolean(shippingKey) && shipping.key === shippingKey;
+  const shippingLoading = Boolean(shippingKey) && !shippingCurrent;
+  const shippingOptions = shippingCurrent ? (shipping.data?.options ?? []) : [];
+  const shippingError = shippingCurrent ? shipping.error : null;
+  // The picked option, or the first one (which the server also defaults to).
+  const selectedRate =
+    shippingOptions.find((option) => (option.id ?? "") === form.shippingRateId) ??
+    shippingOptions[0] ??
+    null;
+  const deliveryFee = selectedRate ? toAmount(selectedRate.fee_ngn) : null;
+
+  // An estimate before any coupon; the order the server creates is exact.
+  const taxEstimate =
+    taxRate > 0
+      ? Math.round(
+          (subtotal + (taxRules.apply_to_shipping ? (deliveryFee ?? 0) : 0)) *
+            taxRate,
+        ) / 100
+      : 0;
+
   const detailsComplete =
     form.customerName.trim() &&
     form.customerEmail.trim() &&
-    form.customerPhone.trim().length >= 7 &&
-    form.deliveryAddress.trim();
+    (!requirePhone || form.customerPhone.trim().length >= 7) &&
+    form.deliveryAddress.trim() &&
+    deliveryState &&
+    selectedRate &&
+    (!requireTerms || acceptedTerms);
 
   const createOrder = async (event) => {
     event.preventDefault();
@@ -231,6 +288,7 @@ function Checkout() {
     }
 
     setBusy(true);
+    let leaving = false;
     try {
       // No amounts are sent — the server prices the order from the cart and the
       // coupon code, and its response is what the customer is shown.
@@ -243,9 +301,11 @@ function Checkout() {
           deliveryAddress: form.deliveryAddress.trim(),
           deliveryCity: form.deliveryCity.trim(),
           deliveryState: form.deliveryState.trim(),
-          deliveryMethod: form.deliveryMethod,
+          deliveryMethod: selectedRate?.name,
+          shippingRateId: selectedRate?.id ?? null,
           couponCode,
-          customerNote: form.customerNote.trim(),
+          customerNote: showNotes ? form.customerNote.trim() : "",
+          acceptedTerms: requireTerms ? acceptedTerms : false,
         },
         accessToken,
       );
@@ -259,13 +319,22 @@ function Checkout() {
       // badge and the drawer stop offering lines that are now on an order.
       refresh();
       // Replaces rather than pushes: the form behind us can't be submitted again
-      // against a cart the order now holds, so Back should leave checkout.
+      // against a cart the order now holds, so Back should leave checkout. It
+      // also means Back from Paystack lands on this order's review step, which
+      // has its own Pay button, rather than on a spent form.
       setSearchParams({ order: created.order_number }, { replace: true });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+
+      // Straight on to Paystack — the server-priced total is what Paystack
+      // charges and shows. Only if that fails does the shopper see the review
+      // step, with the error and a Pay button to retry.
+      leaving = await startPayment(created.order_number);
+      if (!leaving) window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setError(err.message);
     } finally {
-      setBusy(false);
+      // Left on while the browser heads to Paystack, so the button can't be
+      // pressed again mid-navigation.
+      if (!leaving) setBusy(false);
     }
   };
 
@@ -285,6 +354,29 @@ function Checkout() {
     }
     setSearchParams({}, { replace: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // Opens a Paystack transaction for the order and leaves for Paystack's
+  // hosted page. Returns false (with the error shown) if that couldn't happen,
+  // so the caller can fall back to the review step's Pay button.
+  const startPayment = async (number) => {
+    try {
+      const session = await initializePayment(number, accessToken);
+
+      if (!isTrustedPaymentUrl(session.authorization_url)) {
+        setError(
+          "The payment link returned by the server was not recognised. Your order is saved — contact support before trying again.",
+        );
+        return false;
+      }
+
+      savePendingPayment({ orderNumber: number, reference: session.reference });
+      window.location.assign(session.authorization_url);
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    }
   };
 
   const pay = async () => {
@@ -537,7 +629,10 @@ function Checkout() {
                     className={inputCls}
                   />
                 </Field>
-                <Field label="Phone number" required>
+                <Field
+                  label={requirePhone ? "Phone number" : "Phone number (optional)"}
+                  required={requirePhone}
+                >
                   <input
                     type="tel"
                     value={form.customerPhone}
@@ -546,16 +641,8 @@ function Checkout() {
                     maxLength={32}
                     autoComplete="tel"
                     disabled={busy}
-                    required
+                    required={requirePhone}
                     className={inputCls}
-                  />
-                </Field>
-                <Field label="Delivery method">
-                  <Select
-                    options={DELIVERY_METHODS}
-                    value={form.deliveryMethod}
-                    onChange={update("deliveryMethod")}
-                    disabled={busy}
                   />
                 </Field>
               </div>
@@ -583,7 +670,7 @@ function Checkout() {
                     className={inputCls}
                   />
                 </Field>
-                <Field label="State">
+                <Field label="State" required>
                   <Select
                     options={NIGERIAN_STATES}
                     value={form.deliveryState}
@@ -593,16 +680,85 @@ function Checkout() {
                 </Field>
               </div>
 
-              <Field label="Order note (optional)">
-                <textarea
-                  value={form.customerNote}
-                  onChange={(e) => update("customerNote")(e.target.value)}
-                  maxLength={1000}
-                  rows={3}
-                  disabled={busy}
-                  className="w-full border border-[#dadde2] p-[17px] text-[13px] font-medium text-black placeholder:text-[#9fa5b2] focus:border-(--primary-color) focus:outline-none disabled:bg-[#f7f8fa]"
-                />
-              </Field>
+              {showNotes && (
+                <Field label="Order note (optional)">
+                  <textarea
+                    value={form.customerNote}
+                    onChange={(e) => update("customerNote")(e.target.value)}
+                    maxLength={1000}
+                    rows={3}
+                    disabled={busy}
+                    className="w-full border border-[#dadde2] p-[17px] text-[13px] font-medium text-black placeholder:text-[#9fa5b2] focus:border-(--primary-color) focus:outline-none disabled:bg-[#f7f8fa]"
+                  />
+                </Field>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <h2 className="text-[16px] font-semibold text-black">
+                Delivery option
+              </h2>
+              {!deliveryState ? (
+                <p className="text-[13px] text-gray-500">
+                  Choose your state to see delivery options and prices.
+                </p>
+              ) : shippingLoading ? (
+                <p className="text-[13px] text-gray-500">
+                  Loading delivery options…
+                </p>
+              ) : shippingError ? (
+                <p className="text-[13px] font-medium text-[#cf251f]">
+                  {shippingError}
+                </p>
+              ) : shippingOptions.length === 0 ? (
+                <p className="text-[13px] text-gray-500">
+                  We don&apos;t deliver to {deliveryState} yet.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2" role="radiogroup">
+                  {shippingOptions.map((option) => {
+                    const id = option.id ?? "";
+                    const checked = (selectedRate?.id ?? "") === id;
+                    return (
+                      <label
+                        key={id || option.name}
+                        className={`flex cursor-pointer items-start gap-3 border p-4 transition-colors ${
+                          checked
+                            ? "border-(--primary-color) bg-[#faf4eb]"
+                            : "border-[#dadde2] hover:border-(--primary-color)"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="shipping-rate"
+                          checked={checked}
+                          onChange={() => update("shippingRateId")(id)}
+                          disabled={busy}
+                          className="mt-1 size-4 accent-(--primary-color)"
+                        />
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-[13px]">
+                          <span className="font-semibold text-black">
+                            {option.name}
+                          </span>
+                          {option.estimated_delivery && (
+                            <span className="text-[#667085]">
+                              {option.estimated_delivery}
+                            </span>
+                          )}
+                          {option.free_over_ngn && !option.is_free && (
+                            <span className="text-[#667085]">
+                              Free on orders over {formatAmount(option.free_over_ngn)}
+                            </span>
+                          )}
+                        </span>
+                        <span className="shrink-0 text-[13px] font-semibold text-black">
+                          {option.is_free ? "Free" : formatAmount(option.fee_ngn)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -635,29 +791,91 @@ function Checkout() {
             <div className="border-t border-gray-200 pt-2">
               <TotalRow label="Subtotal" value={formatCurrency(subtotal)} />
               <TotalRow
-                label="Delivery fee"
-                value="Confirmed on the next step"
-                muted
+                label={selectedRate ? `Delivery (${selectedRate.name})` : "Delivery"}
+                value={
+                  deliveryFee === null
+                    ? deliveryState
+                      ? "—"
+                      : "Choose your state"
+                    : deliveryFee === 0
+                      ? "Free"
+                      : formatCurrency(deliveryFee)
+                }
+                muted={deliveryFee === null}
               />
+              {taxRate > 0 && (
+                <TotalRow
+                  label={`${taxRules.name || "Tax"} (${taxRate}%)`}
+                  value={formatCurrency(taxEstimate)}
+                />
+              )}
+              {deliveryFee !== null && (
+                <TotalRow
+                  label="Total"
+                  value={formatCurrency(subtotal + deliveryFee + taxEstimate)}
+                  strong
+                />
+              )}
+              {deliveryFee !== null && couponCode.trim() && (
+                <p className="pb-1 text-xs text-gray-500">
+                  Before your coupon — the discounted total is what Paystack
+                  charges.
+                </p>
+              )}
             </div>
 
             <CouponEntry
               code={couponCode}
               onCodeChange={setCouponCode}
               orderAmount={subtotal}
+              deliveryState={deliveryState}
+              shippingRateId={selectedRate?.id ?? null}
               disabled={busy}
             />
 
+            {requireTerms && (
+              <label className="flex cursor-pointer items-start gap-2 text-[13px] text-[#48505e]">
+                <input
+                  type="checkbox"
+                  checked={acceptedTerms}
+                  onChange={(event) => setAcceptedTerms(event.target.checked)}
+                  disabled={busy}
+                  className="mt-0.5 size-4 accent-(--primary-color)"
+                />
+                <span>
+                  I agree to Zeedara&apos;s{" "}
+                  <Link
+                    to="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-(--primary-color) underline"
+                  >
+                    terms and conditions
+                  </Link>{" "}
+                  of sale.
+                  <span className="text-[#d84c47]"> *</span>
+                </span>
+              </label>
+            )}
+
+            {belowMinimum && (
+              <p className="bg-[#fbf4e8] px-4 py-3 text-[13px] font-medium text-[#d99116]">
+                The minimum order is {formatCurrency(minimumOrder)}. Add{" "}
+                {formatCurrency(minimumOrder - subtotal)} more to check out.
+              </p>
+            )}
+
             <button
               type="submit"
-              disabled={busy || !detailsComplete || hasIssues}
+              disabled={busy || !detailsComplete || hasIssues || belowMinimum}
               className="flex h-[52px] w-full cursor-pointer items-center justify-center bg-(--primary-color) text-sm font-semibold uppercase tracking-wide text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-[#f0f0f0] disabled:text-[#bdc2cb]"
             >
-              {busy ? "Creating order…" : "Continue to review"}
+              {busy ? "Taking you to payment…" : "Checkout & pay"}
             </button>
 
             <p className="text-center text-xs text-gray-500">
-              Nothing is charged until you confirm the total on the next step.
+              You'll pay securely with Paystack. Your total, including
+              delivery, is shown there before you're charged.
             </p>
           </aside>
         </form>
@@ -767,6 +985,9 @@ function Checkout() {
                 label="Delivery fee"
                 value={formatAmount(order.delivery_fee_ngn)}
               />
+              {Number(order.tax_ngn ?? 0) > 0 && (
+                <TotalRow label="Tax" value={formatAmount(order.tax_ngn)} />
+              )}
               <div className="border-t border-gray-200">
                 <TotalRow
                   label="Total"

@@ -1,17 +1,22 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { MessageCircle, ChevronDown, ArrowRight } from "lucide-react";
+import { MessageCircle, ArrowRight, Clock } from "lucide-react";
 import Faq from "../../components/faq";
 import Seo from "../../components/shared/Seo";
 import { faqSchema } from "../../utils/structuredData";
-import { payWithPaystack } from "../../utils/paystack";
+import { formatAmount } from "../../utils/formatCurrency";
+import {
+  durationLabel,
+  useSkincareServices,
+} from "../Account/Skincare/useSkincareServices";
+import { NEW_ROUTE } from "../Account/Skincare/options";
+import { useStoreFeatures } from "../../hooks/usePublicStoreSettings";
 
 import zeedaraLogo from "../../assets/navbar/zeedara_logo.png";
 import heroLeft from "../../assets/skincare/hero-left.png";
 import heroRight from "../../assets/skincare/hero-right.png";
 import coversImg from "../../assets/skincare/covers.png";
 import understandImg from "../../assets/skincare/understand.png";
-import bookingImg from "../../assets/skincare/booking.png";
 import cleansersImg from "../../assets/skincare/cleansers.png";
 import tonersImg from "../../assets/skincare/toners.png";
 import serumsImg from "../../assets/skincare/serums.png";
@@ -43,36 +48,6 @@ const COVERS = [
   },
 ];
 
-const SKIN_TYPES = [
-  "Oily",
-  "Dry",
-  "Combination",
-  "Sensitive",
-  "Normal",
-  "Acne-prone",
-];
-
-const CONCERNS = [
-  "Acne and breakouts",
-  "Dark spots",
-  "Hyperpigmentation",
-  "Uneven skin tone",
-  "Rough texture",
-  "Skin sensitivity",
-  "Dryness",
-  "Fine lines",
-  "Others",
-  "Oily skin",
-];
-
-const AVAILABILITY = [
-  "Weekday mornings",
-  "Weekday afternoons",
-  "Weekday evenings",
-  "Saturdays",
-  "Any day",
-];
-
 const PRODUCTS = [
   { label: "CLEANSERS", img: cleansersImg },
   { label: "TONERS", img: tonersImg },
@@ -80,11 +55,8 @@ const PRODUCTS = [
   { label: "ALL SKIN CARE PRODUCTS", img: allSkincareImg, cta: true },
 ];
 
+// The price answer comes from the live services list (see priceFaq).
 const SKINCARE_FAQS = [
-  {
-    question: "How much is the skincare consultation?",
-    answer: "The skincare consultation costs ₦10,000.",
-  },
   {
     question: "What does the consultation include?",
     answer:
@@ -112,9 +84,37 @@ const SKINCARE_FAQS = [
   },
 ];
 
+// "How much…?" answered from the clinic's current services.
+function priceFaq(services) {
+  const question = "How much is the skincare consultation?";
+  if (services.length === 0) {
+    return {
+      question,
+      answer: "The price of each service is shown when you book, and paid securely at checkout.",
+    };
+  }
+  if (services.length === 1) {
+    const [only] = services;
+    return {
+      question,
+      answer: `The ${only.name} costs ${formatAmount(only.price_ngn)} and lasts about ${durationLabel(only.duration_minutes)}.`,
+    };
+  }
+  const cheapest = services.reduce((low, item) =>
+    Number(item.price_ngn) < Number(low.price_ngn) ? item : low,
+  );
+  return {
+    question,
+    answer: `Prices start from ${formatAmount(cheapest.price_ngn)}. ${services
+      .map((item) => `${item.name}: ${formatAmount(item.price_ngn)}`)
+      .join("; ")}.`,
+  };
+}
+
 /* -------------------------------------------------------------------------- */
 
 function Hero() {
+  const { skincareBookings } = useStoreFeatures();
   return (
     <section className="bg-[#faf4eb]">
       <div className="flex items-stretch">
@@ -145,12 +145,14 @@ function Hero() {
             your skin type.
           </p>
           <div className="flex flex-col gap-[18px] sm:flex-row">
-            <NavLink
-              to="/account/skincare-consultations"
-              className="flex items-center justify-center bg-(--primary-color) px-6 py-4 text-[16px] font-bold text-white transition-opacity hover:opacity-90"
-            >
-              BOOK A CONSULTATION
-            </NavLink>
+            {skincareBookings && (
+              <NavLink
+                to="/account/skincare-consultations"
+                className="flex items-center justify-center bg-(--primary-color) px-6 py-4 text-[16px] font-bold text-white transition-opacity hover:opacity-90"
+              >
+                BOOK A CONSULTATION
+              </NavLink>
+            )}
             <a
               href={WHATSAPP_URL}
               target="_blank"
@@ -222,181 +224,62 @@ function Covers() {
   );
 }
 
-// function Chip({ label, active, onClick }) {
-//   return (
-//     <button
-//       type="button"
-//       onClick={onClick}
-//       className={`border px-[17px] py-[9px] text-[14px] font-semibold transition-colors ${
-//         active
-//           ? "border-(--primary-color) bg-[#faf4eb] text-(--primary-color)"
-//           : "border-[#575f71] text-[#575f71] hover:border-(--primary-color)"
-//       }`}
-//     >
-//       {label}
-//     </button>
-//   );
-// }
-
-// function BookConsultation() {
-//   const [concerns, setConcerns] = useState([]);
-//   const [availability, setAvailability] = useState("");
-//   const [agreed, setAgreed] = useState(true);
-//   const [booked, setBooked] = useState(false);
-
-//   const toggleConcern = (c) =>
-//     setConcerns((prev) =>
-//       prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c],
-//     );
-
-//   const handleSubmit = (e) => {
-//     e.preventDefault();
-//     if (!agreed) return;
-//     payWithPaystack({
-//       amount: 10000,
-//       email: "customer@zeedara.com",
-//       reference: `SKN-${Date.now()}`,
-//       onSuccess: () => setBooked(true),
-//     });
-//   };
-
-//   const fieldLabel = "text-[14px] font-medium text-[#48505e]";
-//   const inputCls =
-//     "w-full border border-[#bdc2cb] p-[17px] text-[14px] text-black placeholder:text-[#9fa5b2] focus:border-(--primary-color) focus:outline-none";
-
-//   return (
-//     <section id="book" className={`${SIDE} scroll-mt-24 bg-white py-16`}>
-//       <div className="flex flex-col gap-9">
-//         <h2 className="font-['Anton'] text-[clamp(2rem,4vw,52px)] leading-[1.21] tracking-[-0.02em] text-black">
-//           Book Your Skin Care Consultation
-//         </h2>
-
-//         <div className="flex flex-col gap-9 lg:flex-row lg:items-stretch">
-//           <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-9">
-//             {/* Contact row */}
-//             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-//               <label className="flex flex-col gap-2">
-//                 <span className={fieldLabel}>Full Name</span>
-//                 <input type="text" className={inputCls} />
-//               </label>
-//               <label className="flex flex-col gap-2">
-//                 <span className={fieldLabel}>Phone/WhatsApp Number</span>
-//                 <input type="tel" className={inputCls} />
-//               </label>
-//               <label className="flex flex-col gap-2">
-//                 <span className="text-[14px] font-medium text-[#575f71]">
-//                   Skin type
-//                 </span>
-//                 <div className="relative">
-//                   <select
-//                     defaultValue=""
-//                     className={`${inputCls} cursor-pointer appearance-none border-[#dadde2] pr-10`}
-//                   >
-//                     <option value="" disabled>
-//                       Select
-//                     </option>
-//                     {SKIN_TYPES.map((t) => (
-//                       <option key={t} value={t}>
-//                         {t}
-//                       </option>
-//                     ))}
-//                   </select>
-//                   <ChevronDown className="pointer-events-none absolute right-4 top-1/2 size-6 -translate-y-1/2 text-[#48505e]" />
-//                 </div>
-//               </label>
-//             </div>
-
-//             {/* Concerns + availability */}
-//             <div className="flex flex-col gap-6 lg:flex-row lg:gap-6">
-//               <div className="flex flex-1 flex-col gap-4">
-//                 <h3 className="text-[16px] font-semibold text-[#2e323c]">
-//                   Main Skin Concern
-//                 </h3>
-//                 <div className="flex flex-wrap gap-4">
-//                   {CONCERNS.map((c) => (
-//                     <Chip
-//                       key={c}
-//                       label={c}
-//                       active={concerns.includes(c)}
-//                       onClick={() => toggleConcern(c)}
-//                     />
-//                   ))}
-//                 </div>
-//               </div>
-//               <div className="flex flex-col gap-4 lg:w-[371px]">
-//                 <h3 className="text-[16px] font-semibold text-[#2e323c]">
-//                   Preferred availability
-//                 </h3>
-//                 <div className="flex flex-wrap gap-3">
-//                   {AVAILABILITY.map((a) => (
-//                     <Chip
-//                       key={a}
-//                       label={a}
-//                       active={availability === a}
-//                       onClick={() => setAvailability(a)}
-//                     />
-//                   ))}
-//                 </div>
-//               </div>
-//             </div>
-
-//             {/* Describe */}
-//             <label className="flex flex-col gap-2">
-//               <span className={fieldLabel}>Describe your concern</span>
-//               <textarea rows={5} className={`${inputCls} resize-none`} />
-//             </label>
-
-//             {/* Upload */}
-//             <div className="flex flex-col gap-4">
-//               <input
-//                 type="file"
-//                 accept="image/*"
-//                 className="block w-full text-[14px] font-semibold text-[#48505e] file:mr-3 file:cursor-pointer file:border file:border-[#48505e] file:bg-white file:px-[17px] file:py-[9px] file:text-[14px] file:font-semibold file:text-[#48505e]"
-//               />
-//               <p className="text-[12px] italic text-[#575f71]">
-//                 Upload a clear photo in good lighting. Avoid filters or heavy
-//                 makeup.
-//               </p>
-//             </div>
-
-//             {/* Consent */}
-//             <label className="flex items-start gap-3 text-[14px] font-semibold text-[#575f71]">
-//               <input
-//                 type="checkbox"
-//                 checked={agreed}
-//                 onChange={(e) => setAgreed(e.target.checked)}
-//                 className="mt-0.5 size-5 shrink-0 cursor-pointer rounded-[6px] accent-[#bf8322]"
-//               />
-//               <span>
-//                 I understand that the ₦10,000 consultation fee must be paid before
-//                 my request is submitted, and Zeedara will send my confirmed date
-//                 and time after reviewing my request.
-//               </span>
-//             </label>
-
-//             {booked ? (
-//               <p className="bg-[#eefeec] px-6 py-4 text-center text-[16px] font-bold text-[#298d1c]">
-//                 PAYMENT SUCCESSFUL — WE&rsquo;LL BE IN TOUCH SHORTLY
-//               </p>
-//             ) : (
-//               <button
-//                 type="submit"
-//                 disabled={!agreed}
-//                 className="w-full cursor-pointer bg-(--primary-color) px-6 py-4 text-[16px] font-bold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-//               >
-//                 PROCEED TO PAYMENT — ₦10,000
-//               </button>
-//             )}
-//           </form>
-
-//           <div className="hidden shrink-0 overflow-hidden bg-[#ece0d3] lg:block lg:w-[40%]">
-//             <img src={bookingImg} alt="" className="size-full object-cover" />
-//           </div>
-//         </div>
-//       </div>
-//     </section>
-//   );
-// }
+// The clinic's bookable services, live from the public endpoint. Each
+// "Book" opens the booking form with that service chosen.
+function Services({ services }) {
+  const { skincareBookings } = useStoreFeatures();
+  if (services.items.length === 0) return null;
+  return (
+    <section className={`${SIDE} bg-[#faf4eb] py-16`}>
+      <div className="flex flex-col gap-9">
+        <div className="flex flex-col gap-4">
+          <h2 className="font-['Anton'] text-[clamp(2rem,4vw,52px)] leading-[1.21] tracking-[-0.02em] text-black">
+            OUR SERVICES
+          </h2>
+          <p className="max-w-[650px] text-[18px] leading-[1.48] text-black">
+            Choose the session that fits your skin. The price shown is what
+            you pay at checkout.
+          </p>
+        </div>
+        <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {services.items.map((service) => (
+            <li
+              key={service.id}
+              className="flex flex-col gap-4 border border-[#e6d3b3] bg-white p-6"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <h3 className="font-['Anton'] text-[24px] leading-[1.3] text-black">
+                  {service.name}
+                </h3>
+                <span className="shrink-0 text-[18px] font-bold text-(--primary-color)">
+                  {formatAmount(service.price_ngn)}
+                </span>
+              </div>
+              <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[#575f71]">
+                <Clock className="size-4" strokeWidth={2} />
+                {durationLabel(service.duration_minutes)}
+              </p>
+              {service.description && (
+                <p className="text-[16px] leading-[1.48] text-black">
+                  {service.description}
+                </p>
+              )}
+              {skincareBookings && (
+                <Link
+                  to={`${NEW_ROUTE}?service=${encodeURIComponent(service.id)}`}
+                  className="mt-auto flex w-fit items-center gap-2 bg-(--primary-color) px-5 py-3 text-[14px] font-bold text-white transition-opacity hover:opacity-90"
+                >
+                  BOOK THIS SERVICE
+                  <ArrowRight className="size-5 shrink-0" strokeWidth={2} />
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
 
 function Products() {
   return (
@@ -445,6 +328,7 @@ function Products() {
 }
 
 function Understand() {
+  const { skincareBookings } = useStoreFeatures();
   return (
     <section className="px-[clamp(1rem,4.5vw,144px)]">
       <div className="relative flex flex-col gap-6 overflow-hidden bg-[#efe0c8] px-6 py-12 lg:flex-row lg:items-center lg:px-[86px] lg:py-5">
@@ -464,12 +348,14 @@ function Understand() {
             you.
           </p>
 
+          {skincareBookings && (
           <NavLink
             to="/account/skincare-consultations"
             className="cta-button text-center uppercase text-[12px] sm:text-[13px] lg:text-[14px] lg:text-start bg-(--primary-color) cursor-pointer text-white font-semibold tracking-[0.28px] py-2.5 lg:py-3 px-6 w-fit hover:bg-[#573b0f] transition-colors duration-300"
           >
             Book a Consultation
           </NavLink>
+          )}
         </div>
         <img
           src={understandImg}
@@ -482,6 +368,8 @@ function Understand() {
 }
 
 function Skincare() {
+  const services = useSkincareServices();
+  const faqs = [priceFaq(services.items), ...SKINCARE_FAQS];
   return (
     <div className="skincare-clinic bg-white">
       {/* Reachable at both /skincare and /skincare-clinic. The canonical is
@@ -492,14 +380,14 @@ function Skincare() {
         title="Skincare Clinic"
         description="Zeedara's skincare clinic — cleansers, toners, serums and routines matched to your skin, with guidance from our team and delivery across Nigeria."
         canonical="/skincare-clinic"
-        jsonLd={faqSchema(SKINCARE_FAQS)}
+        jsonLd={faqSchema(faqs)}
       />
       <Hero />
       <Covers />
-      {/* <BookConsultation /> */}
+      <Services services={services} />
       <Products />
       <Understand />
-      <Faq faqs={SKINCARE_FAQS} />
+      <Faq faqs={faqs} />
     </div>
   );
 }

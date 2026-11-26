@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CircleCheck, CircleX, Loader2 } from "lucide-react";
+import { useAuth } from "../../context/AuthContext.js";
 import { useCart } from "../../context/CartContext.js";
 import Seo from "../../components/shared/Seo";
 import { verifyPayment } from "../../api/payments";
@@ -36,6 +37,8 @@ function PaymentCallback() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { refresh } = useCart();
+  // The route sits behind RequireAuth; verification is for the signed-in owner.
+  const { accessToken } = useAuth();
 
   // `null` while the request is in flight; then either the verify response or
   // the reason it couldn't be checked.
@@ -70,10 +73,10 @@ function PaymentCallback() {
   const verified = useRef(false);
 
   useEffect(() => {
-    if (!reference || verified.current) return;
+    if (!reference || !accessToken || verified.current) return;
     verified.current = true;
 
-    verifyPayment(reference)
+    verifyPayment(reference, accessToken)
       .then((response) => {
         setOutcome({ response, error: null });
         if (response.paid) {
@@ -87,7 +90,7 @@ function PaymentCallback() {
       .catch((err) => {
         setOutcome({ response: null, error: err.message });
       });
-  }, [reference, refresh]);
+  }, [reference, accessToken, refresh]);
 
   const destination = ACCOUNT_DESTINATIONS[result?.resource_type] ?? null;
 

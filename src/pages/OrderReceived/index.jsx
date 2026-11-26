@@ -185,6 +185,12 @@ function OrderReceived() {
               {formatAmount(order.delivery_fee_ngn)}
             </span>
           </div>
+          {Number(order.tax_ngn ?? 0) > 0 && (
+            <div className="flex items-center justify-between border-b border-gray-100 py-2 text-[13px]">
+              <span className="text-gray-600">Tax</span>
+              <span className="text-black">{formatAmount(order.tax_ngn)}</span>
+            </div>
+          )}
           <div className="flex items-center justify-between py-3 text-[13px] font-semibold">
             <span className="text-black">Total</span>
             <span className="text-black">{formatAmount(order.total_ngn)}</span>

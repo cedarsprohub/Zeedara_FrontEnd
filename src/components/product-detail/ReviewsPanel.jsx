@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.js";
 import { submitReview } from "../../api/catalog";
 import { listMyOrders } from "../../api/orders";
+import { useStoreFeatures } from "../../hooks/usePublicStoreSettings";
 
 // Only a received order earns a review. `closed` is the state an order settles
 // into after delivery, so it counts too.
@@ -312,6 +313,9 @@ function CommentForm({ product }) {
 }
 
 function ReviewsPanel({ product, reviews }) {
+  // Settings -> Storefront -> "Product reviews" off: existing reviews stay
+  // visible, but the form is withdrawn (the API refuses new ones anyway).
+  const { productReviews: reviewsOpen } = useStoreFeatures();
   const summary = reviews?.summary;
   const list = reviews?.reviews ?? [];
   const average = summary?.average_rating ?? 0;
@@ -402,13 +406,40 @@ function ReviewsPanel({ product, reviews }) {
                   </h4>
                 )}
                 <p className="text-sm text-gray-600">{review.body}</p>
+                {review.reply && (
+                  <div className="mt-3 border-l-2 border-(--primary-color) bg-[#faf4eb] px-4 py-3">
+                    <p className="text-xs font-semibold text-black">
+                      Response from Zeedara
+                      {review.replied_at && (
+                        <span className="font-normal text-gray-500">
+                          {" "}
+                          · {formatReviewDate(review.replied_at)}
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-1 whitespace-pre-line text-sm text-gray-600">
+                      {review.reply}
+                    </p>
+                  </div>
+                )}
               </div>
             ))
           )}
         </div>
       </div>
 
-      <CommentForm product={product} />
+      {reviewsOpen ? (
+        <CommentForm product={product} />
+      ) : (
+        <div className="flex flex-col gap-4">
+          <h3 className="text-lg font-semibold text-black">Add a comment</h3>
+          <div className="border border-gray-200 bg-[#f7f8fa] p-6">
+            <p className="text-sm text-gray-500">
+              New reviews aren&apos;t being accepted right now.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

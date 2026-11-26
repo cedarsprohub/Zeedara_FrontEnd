@@ -3,9 +3,9 @@ import { Link } from "react-router-dom";
 import { Package, Plus, TicketPercent, UserPlus } from "lucide-react";
 
 const ITEMS = [
-  { label: "Add Product", to: "/admin/products/new", icon: Package },
+  { label: "Add Product", to: "/admin/products?new=1", icon: Package },
   { label: "New Discount Code", to: "/admin/coupons/new", icon: TicketPercent },
-  { label: "Add staff member", to: "/admin/staff/new", icon: UserPlus },
+  { label: "Add staff member", to: "/admin/staff-roles/invite", icon: UserPlus },
 ];
 
 function QuickAddMenu() {

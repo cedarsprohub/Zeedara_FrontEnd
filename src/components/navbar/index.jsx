@@ -24,7 +24,7 @@ const navLinks = [
   { name: "SKINCARE CLINIC", path: "/skincare-clinic" },
   // { name: "CONSULTATION", path: "/consultation" },
   { name: "CUSTOM WIG", path: "/custom-wig" },
-  { name: "REQUEST A QUOTE", path: "/custom-wig" },
+  { name: "REQUEST A QUOTE", path: "/request-a-quote" },
 ];
 
 const socialIcons = [
@@ -152,10 +152,10 @@ function Navbar() {
             >
               {navLinks.map((link) =>
                 link.hasDropdown ? (
-                  <CategoriesDropdown key={link.path} link={link} />
+                  <CategoriesDropdown key={link.name} link={link} />
                 ) : (
                   <NavLink
-                    key={link.path}
+                    key={link.name}
                     to={link.path}
                     end={link.path === "/"}
                     className={({ isActive }) =>

@@ -167,7 +167,7 @@ function MobileNav({ navLinks = [], logo }) {
                 {navLinks.map((link) =>
                   link.hasDropdown ? (
                     <button
-                      key={link.path}
+                      key={link.name}
                       type="button"
                       onClick={() => setView("categories")}
                       aria-label={`Open ${link.name}`}
@@ -178,7 +178,7 @@ function MobileNav({ navLinks = [], logo }) {
                     </button>
                   ) : (
                     <NavLink
-                      key={link.path}
+                      key={link.name}
                       to={link.path}
                       end={link.path === "/"}
                       onClick={close}
@@ -272,7 +272,7 @@ function MobileNav({ navLinks = [], logo }) {
               </>
             }
             img={navcardImg}
-            to="shop"
+            to="/products"
             alt="by-brand-Image"
           />
           {isAuthenticated ? (

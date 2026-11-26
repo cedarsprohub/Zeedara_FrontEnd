@@ -64,3 +64,10 @@ export function getRecentOrders({ limit, offset, orderStatus } = {}, token) {
     { token },
   );
 }
+
+// WorkQueues: { orders_to_process, custom_wig_open, skincare_open,
+// returns_pending, support_open, reviews_pending } — open work per queue,
+// for the dashboard's queue cards and the sidebar badges.
+export function getWorkQueues(token) {
+  return adminRequest("/api/v1/admin/dashboard/queues", { token });
+}

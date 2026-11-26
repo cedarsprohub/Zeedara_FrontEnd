@@ -8,6 +8,8 @@ export function validateCoupon({
   orderAmount,
   productIds = [],
   categoryIds = [],
+  deliveryState,
+  shippingRateId,
 }) {
   return request("/api/v1/coupons/validate", {
     method: "POST",
@@ -16,6 +18,10 @@ export function validateCoupon({
       order_amount: String(orderAmount),
       product_ids: productIds,
       category_ids: categoryIds,
+      // Lets a free-shipping code be previewed against the chosen delivery
+      // option (priced server-side).
+      delivery_state: deliveryState || null,
+      shipping_rate_id: shippingRateId || null,
     },
   });
 }

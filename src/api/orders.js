@@ -14,8 +14,10 @@ export function checkout(
     deliveryCity,
     deliveryState,
     deliveryMethod,
+    shippingRateId,
     couponCode,
     customerNote,
+    acceptedTerms = false,
   },
   accessToken,
 ) {
@@ -30,8 +32,12 @@ export function checkout(
       delivery_city: deliveryCity || null,
       delivery_state: deliveryState || null,
       delivery_method: deliveryMethod || null,
+      // Which delivery option was picked — the server checks it covers the
+      // state and prices it itself.
+      shipping_rate_id: shippingRateId || null,
       coupon_code: couponCode || null,
       customer_note: customerNote || null,
+      accepted_terms: Boolean(acceptedTerms),
     },
     token: accessToken,
   });
@@ -48,13 +54,10 @@ export function listMyOrders({ limit, offset, statuses } = {}, accessToken) {
   );
 }
 
-// `email` is only for guest lookups; a signed-in customer is identified by the
-// token, so don't pass it when one is available.
-export function getOrder(orderNumber, { accessToken, email } = {}) {
-  return request(
-    `/api/v1/orders/${encodeURIComponent(orderNumber)}${buildQuery({
-      email: accessToken ? undefined : email,
-    })}`,
-    { token: accessToken },
-  );
+// The signed-in customer's own order (checkout and order lookup require an
+// account; anyone else's order number is a 404).
+export function getOrder(orderNumber, { accessToken } = {}) {
+  return request(`/api/v1/orders/${encodeURIComponent(orderNumber)}`, {
+    token: accessToken,
+  });
 }

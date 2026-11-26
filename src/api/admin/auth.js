@@ -7,7 +7,10 @@ import { adminRequest } from "./client";
 //   1b. /auth/admin/resend-otp  → a *rotated* challenge token
 //   2. /auth/admin/verify-otp   → TokenPair
 
-// Step 1. Returns { challenge_token, message, mfa_required }. Non-admin
+// Step 1. Returns { challenge_token, message, mfa_required, factor }. `factor`
+// says what step 2 needs: "email" (a code was just emailed) or "totp" (the
+// admin has an authenticator app; no email is sent, and a backup code works
+// too). Non-admin
 // credentials come back as the same generic 401 as a wrong password, so this
 // endpoint can't be used to discover which accounts are admins — don't add
 // handling that would distinguish the two.
@@ -18,7 +21,7 @@ export function adminLogin(email, password) {
   });
 }
 
-// Step 1b. Re-sends the code for an in-flight challenge without asking for the
+// Step 1b. (factor "email" only.) Re-sends the code for an in-flight challenge without asking for the
 // password again. The response carries a NEW challenge token that replaces the
 // old one — verifying against the previous token after a resend will fail.
 // Subject to a server-side cooldown, which surfaces as a 429.
@@ -29,8 +32,9 @@ export function adminResendOtp(challengeToken) {
   });
 }
 
-// Step 2. Returns a TokenPair: { access_token, refresh_token, token_type,
-// expires_in }.
+// Step 2. `code` is the emailed code, the authenticator code or a backup code
+// (xxxx-xxxx), depending on the challenge's factor. Returns a TokenPair:
+// { access_token, refresh_token, token_type, expires_in }.
 export function adminVerifyOtp(challengeToken, code) {
   return adminRequest("/api/v1/auth/admin/verify-otp", {
     method: "POST",
@@ -55,5 +59,22 @@ export function getAdminMe(accessToken) {
   return adminRequest("/api/v1/users/me", {
     method: "GET",
     token: accessToken,
+  });
+}
+
+// Public: who a staff invitation link is for. { email, first_name, last_name,
+// role, role_label, expires_at }. 404 invite_invalid, 410 invite_used /
+// invite_expired / invite_replaced.
+export function getStaffInvite(token) {
+  return adminRequest(`/api/v1/auth/admin/invite/${encodeURIComponent(token)}`, {
+    method: "GET",
+  });
+}
+
+// Public: set the invitee's password and activate the account. → { email, message }
+export function acceptStaffInvite(token, password) {
+  return adminRequest("/api/v1/auth/admin/invite/accept", {
+    method: "POST",
+    body: { token, password },
   });
 }

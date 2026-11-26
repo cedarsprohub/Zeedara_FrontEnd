@@ -7,6 +7,7 @@ import {
   setAdminTokens,
   subscribe,
 } from "../api/adminTokenStore";
+import { onPasswordChangeRequired } from "../api/admin/passwordChangeSignal";
 
 // Mirrors AuthProvider for the admin session, against the admin token store.
 // Kept separate rather than parameterised because the two sessions coexist —
@@ -34,6 +35,20 @@ export function AdminAuthProvider({ children }) {
         setTokenState(tokens);
         if (!tokens.accessToken) setAdmin(null);
       }),
+    [],
+  );
+
+  // Any admin call answering 403 password_change_required (the flag was set
+  // after /users/me was read) marks the session, and the guard reroutes.
+  useEffect(
+    () =>
+      onPasswordChangeRequired(() =>
+        setAdmin((current) =>
+          current && !current.must_change_password
+            ? { ...current, must_change_password: true }
+            : current,
+        ),
+      ),
     [],
   );
 
@@ -89,12 +104,23 @@ export function AdminAuthProvider({ children }) {
     }
   }, []);
 
+  // Account settings merges a saved profile in, so the sidebar and topbar
+  // pick up a new name or photo without another /users/me round trip.
+  const updateAdmin = useCallback(
+    (patch) => setAdmin((current) => (current ? { ...current, ...patch } : current)),
+    [],
+  );
+
   const value = {
     admin,
+    updateAdmin,
     accessToken,
     refreshToken,
     isAuthenticated: Boolean(accessToken),
     isLoading,
+    // Staff on a password someone else chose must replace it before anything
+    // else works; RequireAdminAuth sends them to /admin/change-password.
+    mustChangePassword: Boolean(admin?.must_change_password),
     signIn,
     signOut,
   };

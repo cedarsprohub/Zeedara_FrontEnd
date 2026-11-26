@@ -40,6 +40,9 @@ const STATIC_ROUTES = [
   // pair belongs in the sitemap.
   "/skincare-clinic",
   "/custom-wig",
+  "/terms",
+  "/privacy",
+  "/cookies",
 ];
 
 function escapeXml(value) {

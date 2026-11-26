@@ -16,8 +16,11 @@ export function initializePayment(orderNumber, accessToken) {
   });
 }
 
-export function verifyPayment(reference) {
+// Signed-in only: the server answers for the caller's own payments and 404s
+// anyone else's reference.
+export function verifyPayment(reference, accessToken) {
   return request(
     `/api/v1/payments/paystack/verify/${encodeURIComponent(reference)}`,
+    { token: accessToken },
   );
 }

@@ -778,7 +778,7 @@ function Checkout() {
                       {item.product_name}
                     </span>
                     <span className="block text-gray-500">
-                      {item.variant_name} × {item.quantity}
+                      {item.variant_name ? `${item.variant_name} × ` : "Qty "}{item.quantity}
                     </span>
                   </span>
                   <span className="shrink-0 text-black">
@@ -913,7 +913,7 @@ function Checkout() {
                         {item.product_name}
                       </span>
                       <span className="block text-gray-500">
-                        {item.variant_name} · SKU {item.sku} ×{item.quantity}
+                        {item.variant_name && `${item.variant_name} · `}SKU {item.sku} ×{item.quantity}
                       </span>
                     </span>
                     <span className="shrink-0 text-black">

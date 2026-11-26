@@ -77,7 +77,7 @@ function CartItemList({ items, onSetQuantity, onRemove, disabled = false }) {
                 <h4 className="w-[70%] line-clamp-2 text-sm font-medium text-black">
                   {item.product_name}
                 </h4>
-                <p className="text-xs text-gray-500">{item.variant_name}</p>
+                {item.variant_name && <p className="text-xs text-gray-500">{item.variant_name}</p>}
                 <p className="text-[11px] text-gray-400">SKU: {item.sku}</p>
               </div>
 

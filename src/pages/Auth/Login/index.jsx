@@ -36,7 +36,7 @@ function Login() {
         return;
       }
       login(response);
-      navigate(location.state?.from?.pathname || "/");
+      navigate(location.state?.from?.pathname ? `${location.state.from.pathname}${location.state.from.search ?? ""}` : "/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {
@@ -51,7 +51,7 @@ function Login() {
       const response = await googleAuth(idToken);
       if (response?.tokens) {
         login(response.tokens);
-        navigate(location.state?.from?.pathname || "/");
+        navigate(location.state?.from?.pathname ? `${location.state.from.pathname}${location.state.from.search ?? ""}` : "/");
       } else if (response?.registration_token) {
         navigate("/complete-google-profile", {
           state: { registrationToken: response.registration_token },

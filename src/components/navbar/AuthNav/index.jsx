@@ -9,7 +9,6 @@ const navLinks = [
   { name: "CATEGORIES", path: "/categories", hasDropdown: true },
   { name: "NEW ARRIVALS", path: "/new-arrivals" },
   { name: "SKINCARE CLINIC", path: "/skincare-clinic" },
-  { name: "CONSULTATION", path: "/consultation" },
   { name: "CUSTOM WIG", path: "/custom-wig" },
   { name: "REQUEST A QUOTE", path: "/request-a-quote" },
 ];

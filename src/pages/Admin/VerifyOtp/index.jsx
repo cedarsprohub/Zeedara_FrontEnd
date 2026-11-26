@@ -25,8 +25,12 @@ function VerifyOtp() {
     challengeToken: initialChallengeToken,
     email,
     remember,
+    factor = "email",
     from,
   } = location.state ?? {};
+  // "totp" admins (authenticator app) aren't emailed a code; they can switch
+  // to one of their single-use backup codes instead.
+  const usesAuthenticator = factor === "totp";
 
   // A resend rotates the challenge token, so the one to verify against is state
   // rather than whatever navigation handed us.
@@ -37,13 +41,16 @@ function VerifyOtp() {
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
+  const [useBackup, setUseBackup] = useState(false);
+  const [backupCode, setBackupCode] = useState("");
   const inputsRef = useRef([]);
+  const backupRef = useRef(null);
 
   useEffect(() => {
-    if (secondsLeft <= 0) return undefined;
+    if (usesAuthenticator || secondsLeft <= 0) return undefined;
     const timer = setInterval(() => setSecondsLeft((value) => value - 1), 1000);
     return () => clearInterval(timer);
-  }, [secondsLeft]);
+  }, [secondsLeft, usesAuthenticator]);
 
   useEffect(() => {
     inputsRef.current[0]?.focus();
@@ -112,22 +119,42 @@ function VerifyOtp() {
       const response = await adminResendOtp(challengeToken);
       // The old token stops working the moment this succeeds, so swapping it in
       // is required, not just tidy.
-      if (response?.challenge_token) setChallengeToken(response.challenge_token);
+      if (response?.challenge_token)
+        setChallengeToken(response.challenge_token);
       setNotice(response?.message || "A new code is on its way.");
       setDigits(Array(CODE_LENGTH).fill(""));
       setSecondsLeft(RESEND_SECONDS);
       focusInput(0);
     } catch (err) {
       // 429 is the server's resend cooldown; its message says how long to wait.
-      setError(err instanceof ApiError ? err.message : "Couldn't resend the code.");
+      setError(
+        err instanceof ApiError ? err.message : "Couldn't resend the code.",
+      );
     } finally {
       setIsResending(false);
     }
   };
 
+  const switchToBackup = (value) => {
+    setUseBackup(value);
+    setError("");
+    setNotice("");
+    setBackupCode("");
+    setDigits(Array(CODE_LENGTH).fill(""));
+    // Wait for the swapped input to mount before focusing it.
+    setTimeout(() => (value ? backupRef.current?.focus() : focusInput(0)), 0);
+  };
+
+  const submittedCode = useBackup ? backupCode.trim() : code;
+
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (code.length < CODE_LENGTH) {
+    if (useBackup) {
+      if (submittedCode.replace(/[^a-z0-9]/gi, "").length !== 8) {
+        setError("Backup codes are 8 characters, like abcd-2345.");
+        return;
+      }
+    } else if (code.length < CODE_LENGTH) {
       setError("Enter all six digits.");
       return;
     }
@@ -135,7 +162,7 @@ function VerifyOtp() {
     setNotice("");
     setIsSubmitting(true);
     try {
-      const tokens = await adminVerifyOtp(challengeToken, code);
+      const tokens = await adminVerifyOtp(challengeToken, submittedCode);
       if (!tokens?.access_token) {
         setError("Verification failed. Please try again.");
         return;
@@ -146,16 +173,35 @@ function VerifyOtp() {
       navigate(from?.pathname || "/admin", { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
-      setDigits(Array(CODE_LENGTH).fill(""));
-      focusInput(0);
+      if (useBackup) {
+        backupRef.current?.select();
+      } else {
+        setDigits(Array(CODE_LENGTH).fill(""));
+        focusInput(0);
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  let heading = "Confirm your email";
+  let prompt = `Enter the six digit code we just sent to ${email || "your email"}`;
+  if (usesAuthenticator && useBackup) {
+    heading = "Use a backup code";
+    prompt =
+      "Enter one of the backup codes you saved when you turned on two-factor authentication. Each code works once.";
+  } else if (usesAuthenticator) {
+    heading = "Two-factor authentication";
+    prompt = "Enter the 6-digit code from your authenticator app.";
+  }
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#fcfcfc] p-4">
-      <Seo title="Verify your login" description="Zeedara admin access." noindex />
+      <Seo
+        title="Verify your login"
+        description="Zeedara admin access."
+        noindex
+      />
 
       {/* Sized to match the login screen: the Figma values scaled by 0.9. */}
       <form
@@ -172,41 +218,63 @@ function VerifyOtp() {
 
         <div className="flex w-full flex-col gap-[10.8px] text-black">
           <h1 className="font-['Anton'] text-[32.4px] leading-[1.4] tracking-[-0.648px]">
-            Confirm your email
+            {heading}
           </h1>
-          <p className="text-[12.6px] font-medium">
-            Enter the six digit code we just sent to {email || "your email"}
-          </p>
+          <p className="text-[12.6px] font-medium">{prompt}</p>
         </div>
 
-        <div className="flex w-full items-center gap-[10.8px]">
-          {digits.map((digit, index) => (
-            <Fragment key={index}>
-              <input
-                ref={(element) => {
-                  inputsRef.current[index] = element;
-                }}
-                type="text"
-                inputMode="numeric"
-                autoComplete={index === 0 ? "one-time-code" : "off"}
-                maxLength={CODE_LENGTH}
-                aria-label={`Digit ${index + 1}`}
-                value={digit}
-                onChange={(event) => handleChange(index, event.target.value)}
-                onKeyDown={(event) => handleKeyDown(index, event)}
-                onFocus={(event) => event.target.select()}
-                className="h-[52px] w-full min-w-0 flex-1 border-[0.8px] border-[#bdc2cb] text-center text-[16px] font-semibold text-black focus:border-(--primary-color) focus:outline-none"
-              />
-              {/* The design separates the two triplets with a short dash. */}
-              {index === 2 && (
-                <span
-                  aria-hidden="true"
-                  className="h-px w-3 shrink-0 bg-[#bdc2cb]"
+        {useBackup ? (
+          <div className="flex w-full flex-col gap-[7.2px]">
+            <label
+              htmlFor="admin-backup-code"
+              className="text-[12.6px] font-medium text-[#575f71]"
+            >
+              Backup code
+            </label>
+            <input
+              id="admin-backup-code"
+              ref={backupRef}
+              type="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={12}
+              placeholder="xxxx-xxxx"
+              value={backupCode}
+              onChange={(event) => setBackupCode(event.target.value)}
+              className="h-[52px] w-full border-[0.8px] border-[#bdc2cb] px-[15.3px] font-mono text-[16px] tracking-[0.1em] text-black placeholder:text-[#9fa5b2] focus:border-(--primary-color) focus:outline-none"
+            />
+          </div>
+        ) : (
+          <div className="flex w-full items-center gap-[10.8px]">
+            {digits.map((digit, index) => (
+              <Fragment key={index}>
+                <input
+                  ref={(element) => {
+                    inputsRef.current[index] = element;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete={index === 0 ? "one-time-code" : "off"}
+                  maxLength={CODE_LENGTH}
+                  aria-label={`Digit ${index + 1}`}
+                  value={digit}
+                  onChange={(event) => handleChange(index, event.target.value)}
+                  onKeyDown={(event) => handleKeyDown(index, event)}
+                  onFocus={(event) => event.target.select()}
+                  className="h-[52px] w-full min-w-0 flex-1 border-[0.8px] border-[#bdc2cb] text-center text-[16px] font-semibold text-black focus:border-(--primary-color) focus:outline-none"
                 />
-              )}
-            </Fragment>
-          ))}
-        </div>
+                {/* The design separates the two triplets with a short dash. */}
+                {index === 2 && (
+                  <span
+                    aria-hidden="true"
+                    className="h-px w-3 shrink-0 bg-[#bdc2cb]"
+                  />
+                )}
+              </Fragment>
+            ))}
+          </div>
+        )}
 
         {error && <p className="text-[12.6px] text-[#cf251f]">{error}</p>}
         {notice && <p className="text-[12.6px] text-[#0f9959]">{notice}</p>}
@@ -220,28 +288,49 @@ function VerifyOtp() {
             {isSubmitting ? "Verifying…" : "Verify now"}
           </button>
 
-          {/* Counts down first, then offers the resend — /auth/admin/resend-otp
-              enforces its own cooldown, so asking before then just earns a
-              429. */}
-          <p className="flex gap-2 text-[12.6px] font-semibold">
-            <span className="text-[#667085]">
-              Didn&apos;t receive a code?{secondsLeft > 0 ? " Wait" : ""}
-            </span>
-            {secondsLeft > 0 ? (
-              <span className="text-(--primary-color)">
-                {formatCountdown(secondsLeft)}
+          {usesAuthenticator ? (
+            <p className="flex flex-wrap gap-2 text-[12.6px] font-semibold">
+              <span className="text-[#667085]">
+                {useBackup ? "Have your phone?" : "Lost access to your app?"}
               </span>
-            ) : (
               <button
                 type="button"
-                onClick={handleResend}
-                disabled={isResending}
-                className="cursor-pointer text-(--primary-color) hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                onClick={() => switchToBackup(!useBackup)}
+                className="cursor-pointer text-(--primary-color) hover:underline"
               >
-                {isResending ? "Sending…" : "Resend code"}
+                {useBackup ? "Use your authenticator app" : "Use a backup code"}
               </button>
-            )}
-          </p>
+            </p>
+          ) : (
+            /* Counts down first, then offers the resend — /auth/admin/resend-otp
+              enforces its own cooldown, so asking before then just earns a
+              429. */
+            <p className="flex gap-2 text-[12.6px] font-semibold">
+              <span className="text-[#667085]">
+                Didn&apos;t receive a code?{secondsLeft > 0 ? " Wait" : ""}
+              </span>
+              {secondsLeft > 0 ? (
+                <span className="text-(--primary-color)">
+                  {formatCountdown(secondsLeft)}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  disabled={isResending}
+                  className="cursor-pointer text-(--primary-color) hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isResending ? "Sending…" : "Resend code"}
+                </button>
+              )}
+            </p>
+          )}
+          {usesAuthenticator && (
+            <p className="text-[12px] text-[#667085]">
+              No backup codes either? Ask a super admin to reset your two-factor
+              authentication from Staff Roles.
+            </p>
+          )}
         </div>
       </form>
     </div>

@@ -13,9 +13,8 @@ import {
   ShoppingCart,
   Star,
 } from "lucide-react";
-import { formatAmount, toAmount } from "../../../../utils/formatCurrency";
+import { useAdminMoney } from "../../../../context/AdminMoneyContext.js";
 import { Pill } from "../../../../components/admin/AdminUi";
-import { formatNairaShort } from "../../Dashboard/formatNairaShort";
 import { BUDGETS, HAIR_PREFERENCES, labelFor } from "../../../Account/CustomHair/options";
 import { CONCERNS } from "../../../Account/Skincare/options";
 import { formatDate, fullName, relativeTime } from "../data";
@@ -96,6 +95,7 @@ function CopyAddressButton({ address }) {
 const whatsappLink = (number) => `https://wa.me/${number.replace(/\D/g, "")}`;
 
 export function OverviewTab({ profile }) {
+  const { formatShort } = useAdminMoney();
   const { customer, default_address: address, timeline } = profile;
   const contactNumber = profile.whatsapp_number || customer.phone_number;
   const status = customer.is_active
@@ -105,9 +105,9 @@ export function OverviewTab({ profile }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Lifetime spend" value={formatNairaShort(toAmount(customer.lifetime_spend))} icon={Banknote} iconBg="rgba(255,105,0,0.1)" iconColor="#ff6900" />
+        <Stat label="Lifetime spend" value={formatShort(customer.lifetime_spend)} icon={Banknote} iconBg="rgba(255,105,0,0.1)" iconColor="#ff6900" />
         <Stat label="Orders" value={customer.orders} icon={ShoppingCart} iconBg="#eff8ff" iconColor="#2e90fa" />
-        <Stat label="Average order" value={formatNairaShort(toAmount(customer.aov))} icon={ChartLine} iconBg="#f4f3ff" iconColor="#7a5af8" />
+        <Stat label="Average order" value={formatShort(customer.aov)} icon={ChartLine} iconBg="#f4f3ff" iconColor="#7a5af8" />
         <Stat label="Last order" value={customer.last_order_at ? relativeTime(customer.last_order_at) : "—"} icon={Clock} iconBg="#f0f1f3" iconColor="#48505e" />
       </div>
 
@@ -264,6 +264,7 @@ const placed = (value) =>
   Date.now() - new Date(value).getTime() < WEEK ? relativeTime(value) : formatDate(value);
 
 export function OrdersTab({ profile }) {
+  const { format: formatAmount } = useAdminMoney();
   if (!profile.orders.length) {
     return <EmptyState icon={ShoppingCart} title="No orders yet" name={fullName(profile.customer)} action="has not placed an order." />;
   }
@@ -276,7 +277,11 @@ export function OrdersTab({ profile }) {
     >
       {profile.orders.map((order) => (
         <tr key={order.id} className="border-b border-[#f0f1f3]">
-          <td className="px-4 py-3 whitespace-nowrap">{order.order_number}</td>
+          <td className="px-4 py-3 whitespace-nowrap">
+            <Link to={`/admin/orders/${order.id}`} className="text-black hover:text-(--primary-color) hover:underline">
+              {order.order_number}
+            </Link>
+          </td>
           <td className="px-4 py-3 whitespace-nowrap">{placed(order.placed_at)}</td>
           <td className="px-4 py-3 whitespace-nowrap">
             {order.item_count} item{order.item_count === 1 ? "" : "s"}
@@ -291,6 +296,7 @@ export function OrdersTab({ profile }) {
 }
 
 export function ClinicTab({ profile }) {
+  const { format: formatAmount } = useAdminMoney();
   if (!profile.clinic.length) {
     return <EmptyState icon={CalendarCheck} title="No clinic bookings yet" name={fullName(profile.customer)} action="has not booked a consultation." />;
   }
@@ -306,7 +312,12 @@ export function ClinicTab({ profile }) {
         <tr key={booking.id} className="border-b border-[#f0f1f3]">
           <td className="px-4 py-3">
             <span className="block whitespace-nowrap">{booking.service}</span>
-            <span className="font-medium text-[#9fa5b2]">{booking.consultation_number}</span>
+            <Link
+              to={`/admin/skincare-clinic/bookings/${booking.id}`}
+              className="font-medium text-[#9fa5b2] hover:text-(--primary-color) hover:underline"
+            >
+              {booking.consultation_number}
+            </Link>
           </td>
           <td className="px-4 py-3 whitespace-nowrap">
             {booking.is_scheduled ? formatDate(booking.date) : <span title="Requested — not scheduled yet">{placed(booking.date)}</span>}
@@ -323,6 +334,7 @@ export function ClinicTab({ profile }) {
 }
 
 export function CustomWigsTab({ profile }) {
+  const { format: formatAmount } = useAdminMoney();
   if (!profile.custom_wigs.length) {
     return <EmptyState icon={Scissors} title="No custom wig requests" name={fullName(profile.customer)} action="has not requested a custom unit." />;
   }
@@ -332,7 +344,12 @@ export function CustomWigsTab({ profile }) {
         <section key={request.id} className={cardCls}>
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#f0f1f3] px-4 py-3 text-[12px] font-semibold leading-[1.4]">
             <div>
-              <p className="text-black">{request.request_number}</p>
+              <Link
+                to={`/admin/custom-hair/${request.id}`}
+                className="block text-black hover:text-(--primary-color) hover:underline"
+              >
+                {request.request_number}
+              </Link>
               <p className="text-[#667085]">{labelFor(HAIR_PREFERENCES, request.hair_preference)}</p>
             </div>
             <Pill {...wigStatus(request.status)} />

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { X } from "lucide-react";
+import { SlideOver } from "../../../../components/admin/SlideOver";
+import { useSlideOver } from "../../../../components/admin/useSlideOver";
 import { useAdminAuth } from "../../../../context/AdminAuthContext.js";
 import { getAdminCustomerProfile } from "../../../../api/admin/customers";
 import { formatDate, fullName } from "../data";
@@ -53,7 +55,8 @@ function CustomerDetailPanel() {
     };
   }, [customerId, accessToken]);
 
-  const close = useCallback(() => navigate({ pathname: "/admin/customers" }), [navigate]);
+  const onClosed = useCallback(() => navigate({ pathname: "/admin/customers" }), [navigate]);
+  const { isShown, close } = useSlideOver(onClosed);
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -74,16 +77,7 @@ function CustomerDetailPanel() {
   const ActivePanel = TABS.find((t) => t.key === tab).Panel;
 
   return (
-    // Scrim covers the sidebar too (z above its z-40); the panel sits over the
-    // content column on desktop and fills the screen on a phone.
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/30 lg:pl-[287px]" onClick={close}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
-        className="relative mx-auto flex min-h-full w-full max-w-[992px] flex-col bg-white shadow-[0px_24px_24px_rgba(16,24,40,0.18)] sm:min-h-0 sm:rounded-b-[4px]"
-      >
+    <SlideOver isShown={isShown} onClose={close} labelledBy={titleId}>
         <header className="flex items-start gap-[14px] px-4 py-5 sm:px-6">
           <div className="min-w-0 flex-1 leading-[1.4]">
             <h2 id={titleId} className="truncate text-[14px] font-semibold text-black">
@@ -157,7 +151,7 @@ function CustomerDetailPanel() {
           </div>
         </div>
 
-        <footer className="sticky bottom-0 flex border-t-[0.667px] border-[#f0f1f3] bg-[#fcfcfc] px-[22px] py-4 sm:rounded-b-[4px]">
+        <footer className="sticky bottom-0 mt-auto flex border-t-[0.667px] border-[#f0f1f3] bg-[#fcfcfc] px-[22px] py-4">
           <button
             type="button"
             onClick={close}
@@ -166,8 +160,7 @@ function CustomerDetailPanel() {
             Close
           </button>
         </footer>
-      </div>
-    </div>
+    </SlideOver>
   );
 }
 

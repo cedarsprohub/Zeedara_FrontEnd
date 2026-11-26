@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import Seo from "../../../components/shared/Seo";
 import Pagination from "../../../components/admin/Pagination";
-import { formatCurrency } from "../../../utils/formatCurrency";
+import { useAdminMoney } from "../../../context/AdminMoneyContext.js";
+import MoneyNote from "../../../components/admin/MoneyNote";
 import { useAdminAuth } from "../../../context/AdminAuthContext.js";
 import {
   bulkDeleteAdminProducts,
@@ -78,8 +79,9 @@ function downloadCsv(text, filename) {
 
 function Products() {
   const { accessToken } = useAdminAuth();
+  const { format: formatCurrency } = useAdminMoney();
   const categories = useCategories();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [status, setStatus] = useState("All");
   const [query, setQuery] = useState("");
@@ -102,6 +104,27 @@ function Products() {
   // open in both modes at once.
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState(null);
+
+  // Deep links from elsewhere in the console: `?q=` (topbar search),
+  // `?edit=<id>` (dashboard Restock) and `?new` (Quick add). Applied whenever
+  // the query string changes, during render rather than in an effect, so a
+  // second link while the page is already open still lands.
+  const paramKey = searchParams.toString();
+  const [appliedParams, setAppliedParams] = useState(null);
+  if (paramKey !== appliedParams) {
+    setAppliedParams(paramKey);
+    if (searchParams.has("q")) {
+      setQuery(searchParams.get("q"));
+      setPage(1);
+    }
+    if (searchParams.get("edit")) {
+      setEditingProductId(searchParams.get("edit"));
+      setIsDrawerOpen(true);
+    } else if (searchParams.has("new")) {
+      setEditingProductId(null);
+      setIsDrawerOpen(true);
+    }
+  }
 
   const { items, total, summary, statusCounts, isLoading, error, reload } =
     useProductsData({
@@ -227,14 +250,25 @@ function Products() {
     setIsDrawerOpen(true);
   };
 
-  const closeDrawer = () => setIsDrawerOpen(false);
+  const closeDrawer = () => {
+    setIsDrawerOpen(false);
+    // Drop the one-shot drawer params so the same link can open it again.
+    if (searchParams.has("edit") || searchParams.has("new")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("edit");
+      next.delete("new");
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const applySort = (key) => {
     setSort((previous) =>
       previous.key === key
         ? { key, direction: previous.direction === "asc" ? "desc" : "asc" }
-        : { key, direction: "asc" },
+        : // Text columns start A→Z; numbers start with the biggest.
+          { key, direction: ["price", "stock", "sold"].includes(key) ? "desc" : "asc" },
     );
+    setPage(1);
   };
 
   // Any change to what's being filtered invalidates the current page number.
@@ -255,6 +289,7 @@ function Products() {
             {summary.total} products · {summary.variantsTotal} variants ·{" "}
             {summary.unitsTotal.toLocaleString("en-NG")} units in stock
           </p>
+          <MoneyNote className="pt-1" />
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -464,6 +499,13 @@ function Products() {
                     <th
                       key={column.key}
                       scope="col"
+                      aria-sort={
+                        sort.key === column.key
+                          ? sort.direction === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : undefined
+                      }
                       className={`px-4 py-3 ${column.align ?? ""}`}
                     >
                       <button
@@ -478,7 +520,7 @@ function Products() {
                         {column.label}
                         <ChevronDown
                           className={`size-3.5 transition-transform ${
-                            sort.key === column.key && sort.direction === "desc"
+                            sort.key === column.key && sort.direction === "asc"
                               ? "rotate-180"
                               : ""
                           }`}

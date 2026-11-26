@@ -1,4 +1,4 @@
-import { PERMISSIONS } from "./data";
+import { roleLabel } from "../data";
 
 function SummaryField({ label, value }) {
   return (
@@ -21,7 +21,7 @@ function PermissionList({ title, subtitle, items, dotColor }) {
           <p className="text-[11px] font-medium text-[#9fa5b2]">None.</p>
         ) : (
           items.map((item) => (
-            <div key={item.key} className="flex items-center gap-2">
+            <div key={item.code} className="flex items-center gap-2">
               <span
                 className="size-1.5 shrink-0 rounded-full"
                 style={{ backgroundColor: dotColor }}
@@ -35,10 +35,11 @@ function PermissionList({ title, subtitle, items, dotColor }) {
   );
 }
 
-function StepReview({ firstName, lastName, email, role, permissions }) {
+function StepReview({ firstName, lastName, email, role, groups, isChecked }) {
   const name = `${firstName} ${lastName}`.trim();
-  const granted = PERMISSIONS.filter((permission) => permissions[permission.key]);
-  const restricted = PERMISSIONS.filter((permission) => !permissions[permission.key]);
+  const all = groups.flatMap((group) => group.permissions);
+  const granted = all.filter((permission) => isChecked(permission.code));
+  const restricted = all.filter((permission) => !isChecked(permission.code));
 
   return (
     <>
@@ -47,8 +48,13 @@ function StepReview({ firstName, lastName, email, role, permissions }) {
         <div className="flex flex-col gap-4 sm:flex-row">
           <SummaryField label="Member" value={name} />
           <SummaryField label="Work email" value={email} />
-          <SummaryField label="Role" value={role.label} />
+          <SummaryField label="Role" value={roleLabel(role.name)} />
         </div>
+        <p className="bg-[#faf4eb] px-3.5 py-3 text-[12px] font-medium text-[#575f71]">
+          An email invitation will be sent to <span className="font-semibold text-black">{email}</span>.
+          It contains a single-use link (valid for 72 hours) where {firstName || "they"} sets
+          their own password. No password is shared by email.
+        </p>
       </div>
 
       <div className="flex flex-col gap-4 sm:flex-row">

@@ -1,5 +1,5 @@
 import { Suspense, useState } from "react";
-import { Link, Outlet } from "react-router-dom";
+import { Link, Outlet, useSearchParams } from "react-router-dom";
 import {
   Banknote,
   ChevronDown,
@@ -20,8 +20,8 @@ import Pagination from "../../../components/admin/Pagination";
 import { CountTab, FilterButton, StatCard } from "../../../components/admin/AdminUi";
 import Dropdown, { DropdownDivider, DropdownItem } from "../../../components/admin/Dropdown";
 import { useAdminAuth } from "../../../context/AdminAuthContext.js";
-import { formatAmount, toAmount } from "../../../utils/formatCurrency";
-import { formatNairaShort } from "../Dashboard/formatNairaShort";
+import { useAdminMoney } from "../../../context/AdminMoneyContext.js";
+import MoneyNote from "../../../components/admin/MoneyNote";
 import {
   deleteAdminCustomer,
   exportAdminCustomers,
@@ -131,12 +131,24 @@ function RowMenu({ customer, onEdit, onConfirm }) {
 
 function Customers() {
   const { accessToken } = useAdminAuth();
+  const { format: formatAmount, formatShort } = useAdminMoney();
   const [segment, setSegment] = useState("all");
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("");
   const [period, setPeriod] = useState("all");
   const [sort, setSort] = useState({ key: "joined", direction: "desc" });
   const [page, setPage] = useState(1);
+
+  // `?q=` from the topbar search seeds the search box. Applied whenever it
+  // changes (during render, not in an effect), so a second search lands too.
+  const [searchParams] = useSearchParams();
+  const linkedQuery = searchParams.get("q");
+  const [appliedQuery, setAppliedQuery] = useState(null);
+  if (linkedQuery !== null && linkedQuery !== appliedQuery) {
+    setAppliedQuery(linkedQuery);
+    setQuery(linkedQuery);
+    setPage(1);
+  }
   // id → row, so a selection survives paging and "Export selected" has the data.
   const [selected, setSelected] = useState(() => new Map());
   const [editing, setEditing] = useState(null);
@@ -272,6 +284,7 @@ function Customers() {
         <div className="min-w-0 leading-[1.4]">
           <h1 className="text-[24px] font-bold text-[#262626]">Customers</h1>
           <p className="text-[12px] font-medium text-[#667085]">{subtitle}</p>
+          <MoneyNote className="pt-1" />
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Dropdown
@@ -331,7 +344,7 @@ function Customers() {
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard
           label="Total lifetime value"
-          value={formatNairaShort(toAmount(summary.lifetime_value))}
+          value={formatShort(summary.lifetime_value)}
           note="Excludes cancelled orders"
           icon={Banknote}
           iconBg="rgba(255,105,0,0.1)"
@@ -339,7 +352,7 @@ function Customers() {
         />
         <StatCard
           label="Average spend"
-          value={formatNairaShort(toAmount(summary.average_per_customer))}
+          value={formatShort(summary.average_per_customer)}
           note="per paying customer"
           icon={ShoppingCart}
           iconBg="#eff8ff"

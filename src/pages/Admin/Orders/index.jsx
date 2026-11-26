@@ -1,5 +1,5 @@
 import { Suspense, useState } from "react";
-import { Link, Outlet, useNavigate } from "react-router-dom";
+import { Link, Outlet, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
   Banknote,
@@ -21,8 +21,8 @@ import Pagination from "../../../components/admin/Pagination";
 import Dropdown, { DropdownDivider, DropdownItem } from "../../../components/admin/Dropdown";
 import { CountTab, FilterButton, Pill, StatCard } from "../../../components/admin/AdminUi";
 import { useAdminAuth } from "../../../context/AdminAuthContext.js";
-import { formatAmount, toAmount } from "../../../utils/formatCurrency";
-import { formatNairaShort } from "../Dashboard/formatNairaShort";
+import { useAdminMoney } from "../../../context/AdminMoneyContext.js";
+import MoneyNote from "../../../components/admin/MoneyNote";
 import { exportAdminOrders, getAdminOrderDetail, setAdminOrderState } from "../../../api/admin/orders";
 import { formatDate, relativeTime } from "../Customers/data";
 import { CancelOrderDialog } from "./OrderPanel";
@@ -95,12 +95,24 @@ function RowMenu({ order, onAdvance, onCancel, onPackingSlip }) {
 
 function Orders() {
   const { accessToken } = useAdminAuth();
+  const { format: formatAmount, formatShort } = useAdminMoney();
   const [tab, setTab] = useState("all");
   const [query, setQuery] = useState("");
   const [payment, setPayment] = useState("");
   const [period, setPeriod] = useState("all");
   const [sort, setSort] = useState({ key: "placed", direction: "desc" });
   const [page, setPage] = useState(1);
+
+  // `?q=` from the topbar search seeds the search box. Applied whenever it
+  // changes (during render, not in an effect), so a second search lands too.
+  const [searchParams] = useSearchParams();
+  const linkedQuery = searchParams.get("q");
+  const [appliedQuery, setAppliedQuery] = useState(null);
+  if (linkedQuery !== null && linkedQuery !== appliedQuery) {
+    setAppliedQuery(linkedQuery);
+    setQuery(linkedQuery);
+    setPage(1);
+  }
   const [selected, setSelected] = useState(() => new Set());
   const [cancelling, setCancelling] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -206,6 +218,7 @@ function Orders() {
         <div className="min-w-0 leading-[1.4]">
           <h1 className="text-[24px] font-bold text-[#262626]">Orders</h1>
           <p className="text-[12px] font-medium text-[#667085]">{subtitle}</p>
+          <MoneyNote className="pt-1" />
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Dropdown
@@ -242,7 +255,7 @@ function Orders() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Gross revenue" value={formatNairaShort(toAmount(summary.gross_revenue))} note="Excludes cancelled orders" icon={Banknote} iconBg="rgba(255,105,0,0.1)" iconColor="#ff6900" />
+        <StatCard label="Gross revenue" value={formatShort(summary.gross_revenue)} note="Excludes cancelled orders" icon={Banknote} iconBg="rgba(255,105,0,0.1)" iconColor="#ff6900" />
         <StatCard label="Orders in view" value={summary.orders.toLocaleString("en-NG")} note={`${summary.units.toLocaleString("en-NG")} units`} icon={ShoppingCart} iconBg="#eff8ff" iconColor="#2e90fa" />
         <StatCard label="Awaiting fulfilment" value={summary.awaiting_fulfilment} note="Confirmed or processing" icon={Package} iconBg="#fffaeb" iconColor="#f79009" />
         <StatCard label="Unpaid" value={summary.unpaid} note="Outstanding payments" icon={TriangleAlert} iconBg="#fef3f2" iconColor="#cf251f" />

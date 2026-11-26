@@ -17,8 +17,10 @@ import {
 import { useAdminAuth } from "../../../context/AdminAuthContext.js";
 import logo from "../../../assets/navbar/zeedara_logo.png";
 import { Pill } from "../../../components/admin/AdminUi";
+import { SlideOver } from "../../../components/admin/SlideOver";
+import { useSlideOver } from "../../../components/admin/useSlideOver";
 import { formatAmount, toAmount } from "../../../utils/formatCurrency";
-import { formatNairaShort } from "../Dashboard/formatNairaShort";
+import { useAdminMoney } from "../../../context/AdminMoneyContext.js";
 import { getAdminOrderDetail, setAdminOrderState, updateAdminOrder } from "../../../api/admin/orders";
 import {
   ADVANCE_LABEL,
@@ -88,6 +90,7 @@ function Row({ label, value, strong }) {
 }
 
 function ItemsCard({ order }) {
+  const { format: formatAmount, note } = useAdminMoney();
   return (
     <section className={cardCls}>
       <h3 className={headCls}>
@@ -126,13 +129,16 @@ function ItemsCard({ order }) {
           <Row label={`Discount${order.coupon_code ? ` (${order.coupon_code})` : ""}`} value={`−${formatAmount(order.discount_ngn)}`} />
         )}
         <Row label={order.delivery_method || "Shipping"} value={formatAmount(order.delivery_fee_ngn)} />
+        {toAmount(order.tax_ngn) > 0 && <Row label="Tax" value={formatAmount(order.tax_ngn)} />}
         <Row label="Total" value={formatAmount(order.total_ngn)} strong />
+        {note && <p className="pb-2 text-right text-[11px] font-medium text-[#828a9b]">{note}</p>}
       </div>
     </section>
   );
 }
 
 function CustomerCard({ order }) {
+  const { formatShort } = useAdminMoney();
   const initials = order.customer_name
     .split(/\s+/)
     .map((part) => part.charAt(0))
@@ -142,7 +148,7 @@ function CustomerCard({ order }) {
   const rows = [
     ["Phone", order.customer_phone],
     ["Lifetime orders", order.customer ? order.customer.orders : "Guest checkout"],
-    ["Lifetime spend", order.customer ? formatNairaShort(toAmount(order.customer.lifetime_spend)) : "—"],
+    ["Lifetime spend", order.customer ? formatShort(order.customer.lifetime_spend) : "—"],
     ["Currency", order.currency],
   ];
   return (
@@ -354,6 +360,7 @@ export function InvoiceDialog({ order, onClose }) {
     ["Subtotal", formatAmount(order.subtotal_ngn)],
     ...(toAmount(order.discount_ngn) > 0 ? [[`Discount${order.coupon_code ? ` (${order.coupon_code})` : ""}`, `−${formatAmount(order.discount_ngn)}`]] : []),
     [order.delivery_method ? `Shipping · ${order.delivery_method}` : "Shipping", formatAmount(order.delivery_fee_ngn)],
+    ...(toAmount(order.tax_ngn) > 0 ? [["Tax", formatAmount(order.tax_ngn)]] : []),
   ];
   return (
     <div className="fixed inset-0 z-[55] flex items-end justify-center bg-black/30 sm:items-center sm:p-4" onClick={onClose}>
@@ -529,7 +536,8 @@ function OrderPanel() {
     reloadList?.();
   };
 
-  const close = useCallback(() => navigate("/admin/orders"), [navigate]);
+  const onClosed = useCallback(() => navigate("/admin/orders"), [navigate]);
+  const { isShown, close } = useSlideOver(onClosed);
   const modalOpen = showInvoice || confirmCancel;
   const closeRef = useModal(close, !modalOpen);
 
@@ -561,8 +569,8 @@ function OrderPanel() {
   const canCancel = order?.allowed_transitions.includes("cancelled");
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/30 lg:pl-[287px]" onClick={close}>
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()} className="relative mx-auto flex min-h-full w-full max-w-[992px] flex-col bg-white shadow-[0px_24px_24px_rgba(16,24,40,0.18)] sm:min-h-0 sm:rounded-b-[4px]">
+    <>
+      <SlideOver isShown={isShown} onClose={close} labelledBy={titleId}>
         <header className="flex flex-wrap items-start gap-3 px-4 py-5 sm:px-6">
           <div className="min-w-0 flex-1 leading-[1.4]">
             <h2 id={titleId} className="text-[14px] font-semibold text-black">{order?.order_number ?? (isFresh ? "Order" : "Loading…")}</h2>
@@ -608,7 +616,7 @@ function OrderPanel() {
         </div>
 
         {order && (
-          <footer className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2.5 border-t-[0.667px] border-[#f0f1f3] bg-[#fcfcfc] px-4 py-4 sm:px-[22px]">
+          <footer className="sticky bottom-0 mt-auto flex flex-wrap items-center justify-end gap-2.5 border-t-[0.667px] border-[#f0f1f3] bg-[#fcfcfc] px-4 py-4 sm:px-[22px]">
             {canCancel && (
               <button type="button" onClick={() => setConfirmCancel(true)} className="mr-auto cursor-pointer text-[14px] font-semibold text-[#cf251f] hover:underline">
                 Cancel order
@@ -626,11 +634,11 @@ function OrderPanel() {
             ) : null}
           </footer>
         )}
-      </div>
+      </SlideOver>
 
       {showInvoice && order && <InvoiceDialog order={order} onClose={() => setShowInvoice(false)} />}
       {confirmCancel && order && <CancelOrderDialog order={order} onClose={() => setConfirmCancel(false)} onConfirm={cancelOrder} />}
-    </div>
+    </>
   );
 }
 

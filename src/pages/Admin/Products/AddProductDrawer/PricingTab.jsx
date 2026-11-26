@@ -60,8 +60,9 @@ function PricingTab({ form, onChange }) {
       </div>
 
       <InfoBanner tone="amber" icon={Info} title="Multi-currency">
-        Prices are held in Nigerian Naira and converted at checkout using the
-        rates in Currencies. Current display: NGN.
+        Prices are entered, stored and charged in Nigerian Naira (₦). Your
+        display currency (Account › Preferences) only changes how amounts are
+        shown across the console, using the rates under Settings › Payments.
       </InfoBanner>
     </div>
   );

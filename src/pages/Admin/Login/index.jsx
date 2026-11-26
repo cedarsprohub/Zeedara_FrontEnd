@@ -9,7 +9,9 @@ import { ApiError } from "../../../api/client";
 function AdminLogin() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [email, setEmail] = useState("");
+  // Arriving from /admin/accept-invite: prefill the address and say why.
+  const [email, setEmail] = useState(location.state?.email ?? "");
+  const notice = location.state?.notice ?? "";
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   // Checked by default, matching the design.
@@ -22,10 +24,11 @@ function AdminLogin() {
     setError("");
     setIsSubmitting(true);
     try {
-      const { challenge_token: challengeToken } = await adminLogin(
-        email,
-        password,
-      );
+      const {
+        challenge_token: challengeToken,
+        factor,
+        message,
+      } = await adminLogin(email, password);
 
       if (!challengeToken) {
         setError("Sign-in failed. Please contact the system administrator.");
@@ -35,7 +38,14 @@ function AdminLogin() {
       // This endpoint never issues tokens, so nothing is stored yet — the OTP
       // step does that. `remember` and the return path ride along to it.
       navigate("/admin/verify-otp", {
-        state: { challengeToken, email, remember, from: location.state?.from },
+        state: {
+          challengeToken,
+          email,
+          remember,
+          factor: factor || "email",
+          message,
+          from: location.state?.from,
+        },
       });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
@@ -69,6 +79,15 @@ function AdminLogin() {
             Admin Login
           </h1>
         </div>
+
+        {notice && (
+          <p
+            role="status"
+            className="w-full bg-[#ecfdf3] px-[12.6px] py-[10.8px] text-[12.6px] text-[#0f9959]"
+          >
+            {notice}
+          </p>
+        )}
 
         <div className="flex w-full flex-col gap-[18px]">
           <div className="flex flex-col gap-[7.2px]">

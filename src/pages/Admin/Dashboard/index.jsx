@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -15,9 +15,12 @@ import {
 } from "lucide-react";
 import Seo from "../../../components/shared/Seo";
 import QuickAddMenu from "../../../components/admin/QuickAddMenu";
-import { formatCurrency, toAmount } from "../../../utils/formatCurrency";
+import { useWorkQueues } from "../../../components/admin/useWorkQueues";
+import { downloadCsv, toCsv } from "../../../utils/downloadCsv";
+import { toAmount } from "../../../utils/formatCurrency";
+import { useAdminMoney } from "../../../context/AdminMoneyContext.js";
+import MoneyNote from "../../../components/admin/MoneyNote";
 import { CategoryDonut, RevenueTrendChart } from "./charts";
-import { formatNairaShort } from "./formatNairaShort";
 import { useDashboardData } from "./useDashboardData";
 import {
   ACTIONABLE_ORDER_STATUSES,
@@ -111,11 +114,54 @@ function Dashboard() {
     error,
     reload,
   } = useDashboardData(range);
+  const workQueues = useWorkQueues();
+  const money = useAdminMoney();
+  const navigate = useNavigate();
+
+  // Everything the page is showing for the chosen range, as one CSV with a
+  // section per panel.
+  const exportCsv = () => {
+    const rows = [
+      ["Zeedara dashboard", range],
+      [],
+      ["KPI", "Value"],
+      ["Revenue (NGN)", kpis?.total_revenue_ngn],
+      ["Orders", kpis?.total_orders],
+      ["Average order value (NGN)", kpis?.average_order_value_ngn],
+      ["Gross profit (NGN)", kpis?.gross_profit_ngn],
+      ["Customers", kpis?.total_customers],
+      ["New customers", kpis?.new_customers],
+      ["Conversion rate (%)", kpis?.conversion_rate_pct],
+      [],
+      ["Date", "Revenue (NGN)"],
+      ...revenueTrend.map((point) => [point.date, point.value]),
+      [],
+      ["Category", "Revenue (NGN)"],
+      ...categories.map((item) => [item.label, item.value]),
+      [],
+      ["Top product", "Units sold", "Revenue (NGN)"],
+      ...topProducts.map((item) => [item.product_name, item.units_sold, item.revenue_ngn]),
+      [],
+      ["Order", "Customer", "Email", "Status", "Total (NGN)", "Placed"],
+      ...recentOrders.map((order) => [
+        order.order_number,
+        order.customer_name,
+        order.customer_email,
+        order.status,
+        order.total_ngn,
+        order.created_at,
+      ]),
+      [],
+      ["Low stock variant", "SKU", "Stock", "Reorder point"],
+      ...lowStock.map((row) => [row.variant_name, row.sku, row.stock_quantity, row.low_stock_threshold]),
+    ];
+    downloadCsv(toCsv(rows), `zeedara-dashboard-${range.replace(/\s+/g, "-")}.csv`);
+  };
 
   const kpiValues = kpis && {
-    revenue: formatCurrency(toAmount(kpis.total_revenue_ngn)),
+    revenue: money.format(kpis.total_revenue_ngn),
     orders: kpis.total_orders?.toLocaleString("en-NG") ?? "—",
-    aov: formatCurrency(toAmount(kpis.average_order_value_ngn)),
+    aov: money.format(kpis.average_order_value_ngn),
   };
 
   // Money arrives as decimal strings, so every series is parsed once here
@@ -153,13 +199,16 @@ function Dashboard() {
     [statusCounts],
   );
 
-  // The queue cards below have no dedicated endpoint yet. Orders is derived
-  // from the status breakdown; the two service queues have nothing to read, so
-  // they show a dash rather than an invented figure.
+  // Counts come from /admin/dashboard/queues; until it answers, orders fall
+  // back to the status breakdown and the service queues show a skeleton.
   const queues = [
     {
       label: "Orders to process",
-      value: statusCounts.length ? ordersToProcess.toString() : null,
+      value: workQueues
+        ? workQueues.orders_to_process.toString()
+        : statusCounts.length
+          ? ordersToProcess.toString()
+          : null,
       caption: "awaiting payment, packing or dispatch",
       icon: "orders",
       tint: "rgba(255,105,0,0.1)",
@@ -168,8 +217,8 @@ function Dashboard() {
     },
     {
       label: "Custom wig briefs",
-      value: null,
-      caption: "No endpoint yet",
+      value: workQueues ? workQueues.custom_wig_open.toString() : null,
+      caption: "new or awaiting a quote",
       icon: "wig",
       tint: "rgba(43,127,255,0.1)",
       iconColor: "#2b7fff",
@@ -177,8 +226,8 @@ function Dashboard() {
     },
     {
       label: "Skin Clinic Bookings",
-      value: null,
-      caption: "No endpoint yet",
+      value: workQueues ? workQueues.skincare_open.toString() : null,
+      caption: "to review or upcoming",
       icon: "clinic",
       tint: "rgba(43,127,255,0.1)",
       iconColor: "#2b7fff",
@@ -196,6 +245,7 @@ function Dashboard() {
           <p className="text-[12px] font-medium text-[#828a9b]">
             Store performance at a glance
           </p>
+          <MoneyNote className="pt-1" />
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
@@ -221,7 +271,9 @@ function Dashboard() {
 
           <button
             type="button"
-            className="flex cursor-pointer items-center gap-2 border border-[#f0f1f3] bg-white px-4 py-2.5 text-[14px] font-medium text-[#48505e] transition-colors hover:border-[#dadde2] hover:text-black"
+            onClick={exportCsv}
+            disabled={isLoading}
+            className="flex cursor-pointer items-center gap-2 border border-[#f0f1f3] bg-white px-4 py-2.5 text-[14px] font-medium text-[#48505e] transition-colors hover:border-[#dadde2] hover:text-black disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Download className="size-[17px]" strokeWidth={2} />
             Export
@@ -330,7 +382,7 @@ function Dashboard() {
                       />
                       <span className="flex-1 leading-[1.2]">{slice.label}</span>
                       <span className="font-semibold text-[#262626]">
-                        {formatNairaShort(slice.value)}
+                        {money.formatShort(slice.value)}
                       </span>
                       <span className="w-7 text-right text-[#828a9b]">
                         {slice.share}%
@@ -427,10 +479,19 @@ function Dashboard() {
                   return (
                     <tr
                       key={order.id}
-                      className="border-b border-[#f0f1f3] last:border-0"
+                      // The whole row opens the order; the number is the
+                      // keyboard-reachable link for the same place.
+                      onClick={() => navigate(`/admin/orders/${order.id}`)}
+                      className="cursor-pointer border-b border-[#f0f1f3] transition-colors last:border-0 hover:bg-[#fcfcfc]"
                     >
                       <td className="px-4 py-3 text-[12px] font-medium text-[#262626]">
-                        {order.order_number}
+                        <Link
+                          to={`/admin/orders/${order.id}`}
+                          onClick={(event) => event.stopPropagation()}
+                          className="hover:text-(--primary-color) hover:underline"
+                        >
+                          {order.order_number}
+                        </Link>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
@@ -460,7 +521,7 @@ function Dashboard() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right text-[12px] font-semibold text-[#262626]">
-                        {formatCurrency(toAmount(order.total_ngn))}
+                        {money.format(order.total_ngn)}
                       </td>
                       <td className="px-4 py-3 text-[12px] text-[#828a9b]">
                         {new Date(order.created_at).toLocaleDateString("en-NG", {
@@ -508,7 +569,7 @@ function Dashboard() {
                     </p>
                   </div>
                   <span className="shrink-0 text-[12px] font-semibold text-[#262626]">
-                    {formatNairaShort(toAmount(product.revenue_ngn))}
+                    {money.formatShort(product.revenue_ngn)}
                   </span>
                 </li>
               ))}
@@ -578,13 +639,14 @@ function Dashboard() {
                         )}
                       </td>
                       <td className="px-3 py-4 text-right">
-                        <button
-                          type="button"
+                        {/* Opens the product's edit drawer, where stock is set. */}
+                        <Link
+                          to={`/admin/products?edit=${row.product_id}`}
                           className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-semibold text-(--primary-color) hover:underline"
                         >
                           Restock
                           <ArrowUpRight className="size-3.5" strokeWidth={2.5} />
-                        </button>
+                        </Link>
                       </td>
                     </tr>
                   ))}

@@ -11,21 +11,22 @@ import {
   YAxis,
 } from "recharts";
 import { CATEGORY_COLORS } from "./data";
-import { formatNairaShort } from "./formatNairaShort";
+import { useAdminMoney } from "../../../context/AdminMoneyContext.js";
 
 const AXIS_TICK = { fill: "#828a9b", fontSize: 12 };
 
-function RevenueTooltip({ active, payload, label }) {
+function RevenueTooltip({ active, payload, label, formatShort }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="bg-[#262626] px-2 py-1.5 text-[11px] leading-[1.4] text-white">
       <p>{label}</p>
-      <p>Revenue = {formatNairaShort(payload[0].value)}</p>
+      <p>Revenue = {formatShort(payload[0].value)}</p>
     </div>
   );
 }
 
 export function RevenueTrendChart({ data }) {
+  const { formatShort } = useAdminMoney();
   if (!data.length) {
     return (
       <p className="flex h-[214px] items-center justify-center text-[12px] text-[#828a9b]">
@@ -60,10 +61,10 @@ export function RevenueTrendChart({ data }) {
           tickLine={false}
           axisLine={false}
           width={56}
-          tickFormatter={formatNairaShort}
+          tickFormatter={formatShort}
         />
         <Tooltip
-          content={<RevenueTooltip />}
+          content={<RevenueTooltip formatShort={formatShort} />}
           cursor={{ stroke: "#ca9949", strokeDasharray: "4 4" }}
         />
         <Area
@@ -80,6 +81,7 @@ export function RevenueTrendChart({ data }) {
 }
 
 export function CategoryDonut({ slices, total }) {
+  const { formatShort } = useAdminMoney();
   if (!slices.length) {
     return (
       <div className="flex size-[104px] shrink-0 items-center justify-center text-[11px] text-[#828a9b]">
@@ -117,7 +119,7 @@ export function CategoryDonut({ slices, total }) {
           use the page's font stack instead of SVG text metrics. */}
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
         <span className="text-[14px] font-bold text-[#262626]">
-          {formatNairaShort(total)}
+          {formatShort(total)}
         </span>
         <span className="text-[9px] font-medium text-[#828a9b]">Revenue</span>
       </div>

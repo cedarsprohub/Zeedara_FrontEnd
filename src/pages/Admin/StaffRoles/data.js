@@ -1,6 +1,6 @@
-// Static seed data for the staff roles screen. There's no staff-management API
-// yet, so this stands in for it the same way the dashboard's early mock data
-// did — swap for a real fetch once one exists.
+// Presentational constants and helpers for the Staff Roles screen. All
+// records (staff, roles, permissions, activity) come from the API — see
+// src/api/admin/staff.js; this file only says how to label and group them.
 
 export const TABS = [
   { key: "team", label: "Team" },
@@ -8,313 +8,217 @@ export const TABS = [
   { key: "activity", label: "Activity log" },
 ];
 
-export const STAFF_MEMBERS = [
+export const PAGE_SIZE = 12;
+export const ACTIVITY_PAGE_SIZE = 12;
+
+// Team table columns; `key` is the backend's sort key.
+export const COLUMNS = [
+  { key: "name", label: "Name" },
+  { key: "role", label: "Role" },
+  { key: "last_active", label: "Last active" },
+  { key: "joined", label: "Joined" },
+];
+
+export const ACTIVITY_PERIODS = [
+  { key: "all", label: "All time", days: null },
+  { key: "7d", label: "Last 7 days", days: 7 },
+  { key: "30d", label: "Last 30 days", days: 30 },
+  { key: "90d", label: "Last 90 days", days: 90 },
+];
+
+// How each backend permission code reads in the UI, grouped the way the
+// permission editors group them. `needs2fa` marks the ones the design flags
+// as sensitive. Codes the backend adds later fall into "Other" (labelled
+// from the catalogue's own description) until they're listed here.
+export const PERMISSION_GROUPS = [
   {
-    id: "amaka-obi",
-    name: "Amaka Obi",
-    email: "amaka@zeedara.com",
-    role: "Super-admin",
-    lastActive: "Yesterday",
-    joined: "14 June 2025",
-    twoFactorEnabled: true,
+    key: "overview",
+    label: "Overview and insights",
+    permissions: [
+      { code: "analytics.read", label: "View analytics and reports" },
+      { code: "audit.read", label: "View activity log" },
+    ],
   },
   {
-    id: "desmond-james",
-    name: "Desmond James",
-    email: "james@zeedara.com",
-    role: "Admin",
-    lastActive: "Yesterday",
-    joined: "14 June 2025",
-    twoFactorEnabled: true,
+    key: "catalogue",
+    label: "Catalogue",
+    permissions: [
+      { code: "catalog.read", label: "View products" },
+      { code: "catalog.write", label: "Create and edit products" },
+      { code: "catalog.publish", label: "Publish, unpublish, archive" },
+      { code: "collections.write", label: "Manage categories and collections" },
+      { code: "inventory.read", label: "View inventory" },
+      { code: "inventory.adjust", label: "Adjust stock and reorder points" },
+    ],
   },
   {
-    id: "harry-stokes",
-    name: "Harry Stokes",
-    email: "stokes@zeedara.com",
-    role: "Admin",
-    lastActive: "3 days ago",
-    joined: "14 June 2025",
-    twoFactorEnabled: true,
-    isCurrentUser: true,
+    key: "sales",
+    label: "Sales and orders",
+    permissions: [
+      { code: "orders.read", label: "View orders" },
+      { code: "orders.update_state", label: "Update status and fulfil" },
+      { code: "returns.read", label: "View return requests" },
+      { code: "returns.decide", label: "Approve or reject returns" },
+      { code: "refunds.read", label: "View refunds" },
+      { code: "refunds.process", label: "Issue refunds", needs2fa: true },
+    ],
   },
   {
-    id: "ify-nwachukwu",
-    name: "Ify Nwachukwu",
-    email: "ify@zeedara.com",
-    role: "Admin",
-    lastActive: "22 July 2026",
-    joined: "14 June 2025",
-    twoFactorEnabled: false,
+    key: "customers",
+    label: "Customers",
+    permissions: [
+      { code: "customers.read", label: "View customers" },
+      { code: "customers.update", label: "Edit customer records" },
+      { code: "reviews.read", label: "View reviews" },
+      { code: "reviews.moderate", label: "Approve, reject, hide reviews" },
+      { code: "support.read", label: "View support requests" },
+      { code: "support.respond", label: "Respond and add internal notes" },
+    ],
   },
   {
-    id: "kelechi-umeh",
-    name: "Kelechi Umeh",
-    email: "kelechi@zeedara.com",
-    role: "Admin",
-    lastActive: "56 minutes ago",
-    joined: "14 June 2025",
-    twoFactorEnabled: false,
+    key: "marketing",
+    label: "Marketing",
+    permissions: [
+      { code: "coupons.read", label: "View coupons and discounts" },
+      { code: "coupons.write", label: "Create and manage coupons" },
+    ],
+  },
+  {
+    key: "services",
+    label: "Services",
+    permissions: [
+      { code: "custom_wig.read", label: "View custom hair requests" },
+      { code: "custom_wig.manage", label: "Quote and manage custom requests" },
+      { code: "skincare.read", label: "View clinic bookings" },
+      { code: "skincare.manage", label: "Schedule bookings and add notes" },
+    ],
+  },
+  {
+    key: "administration",
+    label: "Administration",
+    permissions: [
+      { code: "staff.read", label: "View staff members" },
+      { code: "staff.write", label: "Invite and deactivate members", needs2fa: true },
+      { code: "roles.read", label: "View roles" },
+      { code: "roles.write", label: "Create roles and set permissions", needs2fa: true },
+      { code: "settings.write", label: "Manage store and payment settings", needs2fa: true },
+    ],
   },
 ];
 
-// Anyone flagged without 2FA who can also refund or export data — the banner
-// only exists to nudge those accounts specifically.
-export const MEMBERS_WITHOUT_2FA = STAFF_MEMBERS.filter(
-  (member) => !member.twoFactorEnabled,
-).map((member) => member.name);
+// The groups above, restricted to the codes the backend actually has, with
+// anything unlisted collected under "Other".
+export function groupPermissions(catalogue) {
+  const known = new Set(catalogue.map((permission) => permission.code));
+  const listed = new Set();
+  const groups = PERMISSION_GROUPS.map((group) => ({
+    ...group,
+    permissions: group.permissions.filter((permission) => {
+      listed.add(permission.code);
+      return known.has(permission.code);
+    }),
+  })).filter((group) => group.permissions.length > 0);
+  const other = catalogue
+    .filter((permission) => !listed.has(permission.code))
+    .map((permission) => ({
+      code: permission.code,
+      label: permission.description || permission.code,
+    }));
+  if (other.length > 0) groups.push({ key: "other", label: "Other", permissions: other });
+  return groups;
+}
 
-export const PAGE_SIZE = 12;
+// The design's colour per activity category — same red/purple/blue/amber/grey
+// palette already used for order-status pills (see Dashboard/data.js). Keys
+// are the backend's category names.
+export const ACTIVITY_CATEGORY_STYLES = {
+  Settings: { bg: "#fef3f2", border: "#fecdca", text: "#cf251f" },
+  Security: { bg: "#fef3f2", border: "#fecdca", text: "#cf251f" },
+  Staff: { bg: "#faf4eb", border: "#e3caa1", text: "#bf8322" },
+  Custom: { bg: "#f4f3ff", border: "#d9d6fe", text: "#5925dc" },
+  Clinic: { bg: "#f4f3ff", border: "#d9d6fe", text: "#5925dc" },
+  Product: { bg: "#eff8ff", border: "#b2ddff", text: "#175cd3" },
+  Discount: { bg: "#fffaeb", border: "#fedf89", text: "#b54708" },
+  Review: { bg: "#f2f4f7", border: "#eaecf0", text: "#475467" },
+  Support: { bg: "#f2f4f7", border: "#eaecf0", text: "#475467" },
+  Other: { bg: "#f2f4f7", border: "#eaecf0", text: "#475467" },
+  Inventory: { bg: "#f4f3ff", border: "#d9d6fe", text: "#5925dc" },
+  Customer: { bg: "#eefeec", border: "#c5e7d7", text: "#0f9959" },
+  Order: { bg: "#faf4eb", border: "#e3caa1", text: "#bf8322" },
+  Payment: { bg: "#eefeec", border: "#c5e7d7", text: "#0f9959" },
+  Return: { bg: "#fffaeb", border: "#fedf89", text: "#b54708" },
+  Shipping: { bg: "#eff8ff", border: "#b2ddff", text: "#175cd3" },
+};
+
+// "super_admin" → "Super admin"; a member with no role has hand-picked
+// permissions only and reads as plain "Admin".
+export function roleLabel(name) {
+  if (!name) return "Admin";
+  const text = name.replace(/_/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function fullName(person) {
+  if (!person) return "Deleted user";
+  const name = [person.first_name, person.last_name].filter(Boolean).join(" ");
+  return name || person.email || "Unnamed";
+}
 
 // Two words → two initials, one word → the first two letters, so every
 // avatar badge is the same width.
 export function initialsFor(name) {
-  const words = name.trim().split(/\s+/);
+  const words = (name || "?").trim().split(/\s+/);
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return (words[0][0] + words[1][0]).toUpperCase();
 }
 
-// The Roles tab's own dataset — separate from STAFF_MEMBERS above because the
-// two tabs were mocked independently and don't share a roster. The design
-// named the third role after a staff member ("Harry Stokes") rather than
-// giving it its own name; renamed to "Store Associate" here since a role
-// titled with a person's name reads as a bug once it's a live page rather
-// than an isolated Figma frame.
-export const ROLE_CARDS = [
-  {
-    id: "super-admin",
-    name: "Super-admin",
-    description: null,
-    fullAccess: true,
-    members: ["Desmond Ferguson"],
-    grantedCount: 25,
-    totalCount: 25,
-  },
-  {
-    id: "admin",
-    name: "Admin",
-    description:
-      "Runs daily operations end to end, including refunds and wholesale decisions.",
-    fullAccess: false,
-    members: ["Desmond Ferguson"],
-    grantedCount: 25,
-    totalCount: 25,
-    categories: [
-      { label: "Overview", granted: 2, total: 2 },
-      { label: "Catalogue", granted: 4, total: 4 },
-      { label: "Sales", granted: 8, total: 8 },
-      { label: "Storefront & admin", granted: 2, total: 5 },
-    ],
-  },
-  {
-    id: "store-associate",
-    name: "Store Associate",
-    description: "Handles day-to-day storefront tasks with limited admin access.",
-    fullAccess: false,
-    members: ["Desmond Ferguson", "Desmond Ferguson", "Hali Sule", "Desmond Ferguson"],
-    grantedCount: 6,
-    totalCount: 25,
-    categories: [
-      { label: "Overview", granted: 2, total: 2 },
-      { label: "Catalogue", granted: 4, total: 4 },
-      { label: "Sales", granted: 8, total: 8 },
-      { label: "Storefront & admin", granted: 2, total: 5 },
-    ],
-  },
-];
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
-// The design's colour per activity category — same red/purple/blue/amber/grey
-// palette already used for order-status pills (see Dashboard/data.js), just
-// mapped to a different set of labels here.
-export const ACTIVITY_CATEGORY_STYLES = {
-  Settings: { bg: "#fef3f2", border: "#fecdca", text: "#cf251f" },
-  Custom: { bg: "#f4f3ff", border: "#d9d6fe", text: "#5925dc" },
-  Product: { bg: "#eff8ff", border: "#b2ddff", text: "#175cd3" },
-  Discount: { bg: "#fffaeb", border: "#fedf89", text: "#b54708" },
-  Content: { bg: "#f2f4f7", border: "#eaecf0", text: "#475467" },
-  Review: { bg: "#f2f4f7", border: "#eaecf0", text: "#475467" },
-  Inventory: { bg: "#f4f3ff", border: "#d9d6fe", text: "#5925dc" },
-  Customer: { bg: "#eefeec", border: "#c5e7d7", text: "#0f9959" },
-  Order: { bg: "#faf4eb", border: "#e3caa1", text: "#bf8322" },
-};
+export function relativeTime(value, now = Date.now()) {
+  if (!value) return "Never";
+  const diff = now - new Date(value).getTime();
+  if (diff < MINUTE) return "Just now";
+  if (diff < HOUR) {
+    const minutes = Math.floor(diff / MINUTE);
+    return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  }
+  if (diff < DAY) {
+    const hours = Math.floor(diff / HOUR);
+    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  }
+  const days = Math.floor(diff / DAY);
+  if (days === 1) return "Yesterday";
+  if (days < 30) return `${days}d ago`;
+  return formatDate(value);
+}
 
-// The activity log's own dataset, again independent of STAFF_MEMBERS/ROLE_CARDS
-// for the same reason. The design's very first row rendered with no action
-// text at all (just a timestamp and IP) — a hidden layer in the source file
-// suggests its title was toggled off by mistake — so it's reconstructed here
-// using the same action as the next "Amaka Obi updated shipping rates…" row,
-// which is what the surrounding pattern of repeated entries implies it was.
-export const ACTIVITY_LOG = [
-  {
-    id: "log-1",
-    actor: "Amaka Obi",
-    action: "updated shipping rates for Nigeria — Nationwide",
-    category: "Settings",
-    date: "29 Jul 2026, 00:00",
-    relative: "Yesterday",
-    ip: "89.133.49.223",
-  },
-  {
-    id: "log-2",
-    actor: "Amaka Obi",
-    action: "updated shipping rates for Nigeria — Nationwide",
-    category: "Settings",
-    date: "28 Jul 2026, 00:00",
-    relative: "2d ago",
-    ip: "111.249.244.102",
-  },
-  {
-    id: "log-3",
-    actor: "Ngozi Umeh",
-    action: "sent a quote for request CW-0004",
-    category: "Custom",
-    date: "28 Jul 2026, 00:00",
-    relative: "2d ago",
-    ip: "152.202.104.74",
-  },
-  {
-    id: "log-4",
-    actor: "Amaka Obi",
-    action: "updated shipping rates for Nigeria — Nationwide",
-    category: "Settings",
-    date: "28 Jul 2026, 00:00",
-    relative: "2d ago",
-    ip: "150.68.226.70",
-  },
-  {
-    id: "log-5",
-    actor: "Desmond Ferguson",
-    action: 'updated pricing on "5x5 Transparent Lace Closure"',
-    category: "Product",
-    date: "26 Jul 2026, 00:00",
-    relative: "4d ago",
-    ip: "115.96.54.117",
-  },
-  {
-    id: "log-6",
-    actor: "Amaka Obi",
-    action: "sent a quote for request CW-0004",
-    category: "Custom",
-    date: "21 Jul 2026, 00:00",
-    relative: "9d ago",
-    ip: "111.11.150.77",
-  },
-  {
-    id: "log-7",
-    actor: "Desmond Ferguson",
-    action: "created discount code GLOW10",
-    category: "Discount",
-    date: "20 Jul 2026, 00:00",
-    relative: "10d ago",
-    ip: "124.43.140.52",
-  },
-  {
-    id: "log-8",
-    actor: "Amaka Obi",
-    action: "published a new hero slide",
-    category: "Content",
-    date: "20 Jul 2026, 00:00",
-    relative: "10d ago",
-    ip: "52.46.21.97",
-  },
-  {
-    id: "log-9",
-    actor: "Amaka Obi",
-    action: "published a new hero slide",
-    category: "Content",
-    date: "19 Jul 2026, 00:00",
-    relative: "11d ago",
-    ip: "102.255.118.209",
-  },
-  {
-    id: "log-10",
-    actor: "Dr. Tolu Bakare",
-    action: "approved 3 pending reviews",
-    category: "Review",
-    date: "18 Jul 2026, 00:00",
-    relative: "12d ago",
-    ip: "74.189.29.131",
-  },
-  {
-    id: "log-11",
-    actor: "Ify Nwachukwu",
-    action: 'created a new product "Melanin Rich Concealer Palette"',
-    category: "Product",
-    date: "17 Jul 2026, 00:00",
-    relative: "13d ago",
-    ip: "171.45.110.182",
-  },
-  {
-    id: "log-12",
-    actor: "Desmond Ferguson",
-    action: "approved 3 pending reviews",
-    category: "Review",
-    date: "16 Jul 2026, 00:00",
-    relative: "14d ago",
-    ip: "194.174.48.170",
-  },
-  {
-    id: "log-13",
-    actor: "Desmond Ferguson",
-    action: "restocked Satin-Lined Wig Cap 3pc by 20 units",
-    category: "Inventory",
-    date: "16 Jul 2026, 00:00",
-    relative: "14d ago",
-    ip: "68.102.228.180",
-  },
-  {
-    id: "log-14",
-    actor: "Tobi Adewale",
-    action: "added a note to Emeka Johnson",
-    category: "Customer",
-    date: "15 Jul 2026, 00:00",
-    relative: "15d ago",
-    ip: "51.78.150.142",
-  },
-  {
-    id: "log-15",
-    actor: "Tobi Adewale",
-    action: "marked order ZD-10365 as shipped",
-    category: "Order",
-    date: "14 Jul 2026, 00:00",
-    relative: "16d ago",
-    ip: "134.102.90.45",
-  },
-  {
-    id: "log-16",
-    actor: "Ngozi Umeh",
-    action: "marked order ZD-10406 as shipped",
-    category: "Order",
-    date: "13 Jul 2026, 00:00",
-    relative: "17d ago",
-    ip: "103.54.33.42",
-  },
-  {
-    id: "log-17",
-    actor: "Dr. Tolu Bakare",
-    action: "added a note to Musa Oyelaran",
-    category: "Customer",
-    date: "13 Jul 2026, 00:00",
-    relative: "17d ago",
-    ip: "63.20.11.219",
-  },
-  {
-    id: "log-18",
-    actor: "Ngozi Umeh",
-    action: "sent a quote for request CW-0004",
-    category: "Custom",
-    date: "13 Jul 2026, 00:00",
-    relative: "17d ago",
-    ip: "84.188.195.2",
-  },
-  {
-    id: "log-19",
-    actor: "Amaka Obi",
-    action: "refunded order ZD-10291",
-    category: "Order",
-    date: "12 Jul 2026, 00:00",
-    relative: "18d ago",
-    ip: "104.77.182.110",
-  },
-];
+export function formatDate(value) {
+  if (!value) return "—";
+  return new Date(value).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
 
-export const ACTIVITY_PAGE_SIZE = 12;
+export function formatDateTime(value) {
+  if (!value) return "—";
+  return new Date(value).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function downloadCsv(text, filename) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}

@@ -374,21 +374,21 @@ function Footer() {
           <div className="footer-bottom-links flex flex-wrap items-center justify-start gap-x-4 gap-y-2">
             <NavLink
               className="text-white text-[12px] hover:text-(--primary-color) hover:underline"
-              to="/"
+              to="/terms"
             >
               Terms & Conditions
             </NavLink>
             <div className="h-1 w-1 bg-white rounded-full"></div>
             <NavLink
               className="text-white text-[12px] hover:text-(--primary-color) hover:underline"
-              to="/"
+              to="/privacy"
             >
               Privacy Policy
             </NavLink>
             <div className="h-1 w-1 bg-white rounded-full"></div>
             <NavLink
               className="text-white text-[12px] hover:text-(--primary-color) hover:underline"
-              to="/"
+              to="/cookies"
             >
               Cookie Policy
             </NavLink>

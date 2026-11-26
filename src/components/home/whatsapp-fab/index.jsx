@@ -1,12 +1,20 @@
 import whatsappIcon from "../../../assets/home/whatsapp.svg";
+import { usePublicStoreSettings } from "../../../hooks/usePublicStoreSettings";
 
 // Floating WhatsApp shortcut pinned to the bottom-right of the landing page.
 const WHATSAPP_URL = "https://wa.me/2349012345643";
 
+// Hidden while store settings load and whenever Settings -> Storefront ->
+// "Live chat" is off. Uses the store's WhatsApp number when one is set.
 function WhatsappFab() {
+  const { settings, isLoading } = usePublicStoreSettings();
+  if (isLoading || settings?.features?.live_chat === false) return null;
+  const digits = (settings?.whatsapp ?? "").replace(/\D/g, "");
+  const href = digits.length >= 7 ? `https://wa.me/${digits}` : WHATSAPP_URL;
+
   return (
     <a
-      href={WHATSAPP_URL}
+      href={href}
       target="_blank"
       rel="noreferrer"
       aria-label="Chat with Zeedara on WhatsApp"
